@@ -89,19 +89,29 @@ const keyOf = (id: string) => `widget:${id}`;
  * GET ?id=…  →  {synced: true, ...snapshot, receivedAt} or {synced: false, reason}.
  * "Not synced yet" is a 200: iOS refuses a widget whose request gets a 4xx at install.
  */
-export async function handleGet(request: Request, store: KeyValueStore | null): Promise<Response> {
+export async function handleGet(request: Request, store: KeyValueStore | null, seen: string[] = []): Promise<Response> {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!WIDGET_ID_RE.test(id)) return json(400, { error: 'bad-id' });
-  if (!store) return json(200, { synced: false, reason: 'storage-not-configured' });
-  const raw = await store.get(keyOf(id));
+  if (!store) return json(200, { synced: false, reason: 'storage-not-configured', seen });
+  let raw: string | null;
+  try {
+    raw = await store.get(keyOf(id));
+  } catch (e) {
+    return json(200, { synced: false, reason: 'storage-error', detail: String((e as Error)?.message ?? e).slice(0, 120) });
+  }
   if (!raw) return json(200, { synced: false, reason: 'not-synced-yet' });
   const record = JSON.parse(raw) as StoredRecord;
   return json(200, { synced: true, ...record.snapshot, receivedAt: record.receivedAt });
 }
 
 /** POST {id, secret, snapshot}  →  store it. The first write claims the id. */
-export async function handlePost(request: Request, store: KeyValueStore | null, now = Date.now()): Promise<Response> {
-  if (!store) return json(503, { error: 'storage-not-configured' });
+export async function handlePost(
+  request: Request,
+  store: KeyValueStore | null,
+  now = Date.now(),
+  seen: string[] = [],
+): Promise<Response> {
+  if (!store) return json(503, { error: 'storage-not-configured', seen });
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json(413, { error: 'too-large' });
   let body: any;
@@ -115,19 +125,61 @@ export async function handlePost(request: Request, store: KeyValueStore | null, 
   if (!snapshot) return json(400, { error: 'bad-snapshot' });
 
   const secretHash = await sha256Hex(body.secret);
-  const existing = await store.get(keyOf(body.id));
-  if (existing && (JSON.parse(existing) as StoredRecord).secretHash !== secretHash) return json(403, { error: 'forbidden' });
-
-  const record: StoredRecord = { secretHash, snapshot, receivedAt: now };
-  await store.set(keyOf(body.id), JSON.stringify(record), RECORD_TTL_SECONDS);
+  try {
+    const existing = await store.get(keyOf(body.id));
+    if (existing && (JSON.parse(existing) as StoredRecord).secretHash !== secretHash) return json(403, { error: 'forbidden' });
+    const record: StoredRecord = { secretHash, snapshot, receivedAt: now };
+    await store.set(keyOf(body.id), JSON.stringify(record), RECORD_TTL_SECONDS);
+  } catch (e) {
+    return json(502, { error: 'storage-error', detail: String((e as Error)?.message ?? e).slice(0, 120) });
+  }
   return json(200, { ok: true });
 }
 
-/** Upstash Redis over its REST API (what Vercel's Redis integration provides). */
-export function upstashStore(env: Record<string, string | undefined>): KeyValueStore | null {
-  const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
-  const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) return null;
+/** Names (never values) of env vars that look like storage settings, for diagnosis. */
+export function storageEnvNames(env: Record<string, string | undefined>): string[] {
+  return Object.keys(env)
+    .filter((k) => env[k] && /(^|_)(KV|REDIS|UPSTASH)(_|$)/i.test(k))
+    .sort()
+    .slice(0, 20);
+}
+
+const findKey = (env: Record<string, string | undefined>, suffixes: string[]) => {
+  for (const s of suffixes) if (env[s]) return s;
+  // Vercel may add a custom prefix, e.g. STORAGE_KV_REST_API_URL
+  for (const s of suffixes) {
+    const k = Object.keys(env).find((key) => key.endsWith('_' + s) && env[key]);
+    if (k) return k;
+  }
+  return null;
+};
+
+/**
+ * Find Redis settings however Vercel named them: Upstash's REST pair
+ * (KV_REST_API_URL/TOKEN or UPSTASH_REDIS_REST_URL/TOKEN, optionally
+ * prefixed), else a redis:// URL (REDIS_URL / KV_URL).
+ */
+export function findStorage(
+  env: Record<string, string | undefined>,
+): { kind: 'rest'; url: string; token: string } | { kind: 'tcp'; url: string } | null {
+  const urlKey = findKey(env, ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']);
+  if (urlKey) {
+    const tokenKey = urlKey.replace(/URL$/, 'TOKEN');
+    if (env[tokenKey]) return { kind: 'rest', url: env[urlKey]!, token: env[tokenKey]! };
+  }
+  const redisKey = findKey(env, ['REDIS_URL', 'KV_URL']);
+  if (redisKey && /^rediss?:\/\//.test(env[redisKey]!)) return { kind: 'tcp', url: env[redisKey]! };
+  return null;
+}
+
+export function storeFromEnv(env: Record<string, string | undefined>): KeyValueStore | null {
+  const found = findStorage(env);
+  if (!found) return null;
+  return found.kind === 'rest' ? upstashStore(found.url, found.token) : redisUrlStore(found.url);
+}
+
+/** Upstash Redis over its REST API. */
+export function upstashStore(url: string, token: string): KeyValueStore {
   const command = async (args: (string | number)[]) => {
     const r = await fetch(url, {
       method: 'POST',
@@ -142,5 +194,27 @@ export function upstashStore(env: Record<string, string | undefined>): KeyValueS
     set: async (key, value, ttl) => {
       await command(['SET', key, value, 'EX', ttl]);
     },
+  };
+}
+
+/** Any Redis over a redis:// or rediss:// URL (one short connection per request). */
+export function redisUrlStore(url: string): KeyValueStore {
+  const withClient = async <T>(fn: (c: any) => Promise<T>): Promise<T> => {
+    const { createClient } = await import('redis');
+    const client = createClient({ url, socket: { connectTimeout: 5000 } });
+    client.on('error', () => {});
+    await client.connect();
+    try {
+      return await fn(client);
+    } finally {
+      client.quit().catch(() => {});
+    }
+  };
+  return {
+    get: (key) => withClient(async (c) => ((await c.get(key)) as string | null) ?? null),
+    set: (key, value, ttl) =>
+      withClient(async (c) => {
+        await c.set(key, value, { EX: ttl });
+      }),
   };
 }

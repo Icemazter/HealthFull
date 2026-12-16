@@ -14,13 +14,20 @@ export function describeSync(state: WidgetSyncState | null): { text: string; ok:
   if (!state?.enabled) return { text: 'Off', ok: false };
   switch (state.lastError) {
     case 'storage-not-configured':
-      return { text: 'Waiting for storage to be set up on Vercel', ok: false };
+      return {
+        text: state.lastErrorDetail
+          ? `Storage not recognised. Your site has: ${state.lastErrorDetail}`
+          : 'Waiting for storage: your site has no database settings yet. Connect it in Vercel → Storage, then redeploy.',
+        ok: false,
+      };
+    case 'storage-error':
+      return { text: `Storage refused the update (${state.lastErrorDetail || 'unknown'}), will retry`, ok: false };
     case 'network':
       return { text: 'Offline, will retry when the app opens', ok: false };
     case 'forbidden':
       return { text: 'This code belongs to another device. Turn off and on to get a new one.', ok: false };
     case 'server':
-      return { text: 'The server had a problem, will retry', ok: false };
+      return { text: `The server had a problem${state.lastErrorDetail ? ` (${state.lastErrorDetail})` : ''}, will retry`, ok: false };
   }
   return state.lastSentAt ? { text: `Synced ${ago(state.lastSentAt)}`, ok: true } : { text: 'Not synced yet', ok: false };
 }
@@ -102,10 +109,10 @@ export function WidgetSyncCard({ isDark }: { isDark: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  card: { margin: 16, padding: 20, backgroundColor: Palette.white, borderRadius: 16, borderWidth: 1, borderColor: '#e5e5e5' },
-  cardDark: { backgroundColor: '#1a1a1a', borderColor: '#333' },
-  title: { fontSize: 20, fontWeight: 'bold', color: Palette.primary, marginBottom: 10 },
-  titleDark: { color: '#60a5fa' },
+  card: { margin: 16, marginBottom: 0, padding: 20, backgroundColor: Palette.white, borderRadius: 20, borderWidth: 1, borderColor: '#e6e9ef' },
+  cardDark: { backgroundColor: '#141a24', borderColor: '#232c3a' },
+  title: { fontSize: 19, fontWeight: '700', color: '#0f172a', marginBottom: 10 },
+  titleDark: { color: '#f3f4f6' },
   body: { fontSize: 14, lineHeight: 20, color: '#4b5563' },
   bodyDark: { color: '#9ca3af' },
   status: { marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },

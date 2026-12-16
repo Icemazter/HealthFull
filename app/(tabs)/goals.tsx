@@ -97,6 +97,7 @@ export default function GoalsScreen() {
   });
   
   const [weight, setWeight] = useState('');
+  const [showAllWeights, setShowAllWeights] = useState(false);
   const [showBodyStats, setShowBodyStats] = useState(false);
   const [diabetesMode, setDiabetesMode] = usePersistedState(STORAGE_KEYS.DIABETES_MODE, false);
   const [showDiabetes, setShowDiabetes] = useState(false);
@@ -349,7 +350,7 @@ export default function GoalsScreen() {
   return (
     <>
       <KeyboardAvoidingView 
-        style={{ flex: 1, backgroundColor: isDark ? '#0a0a0a' : Palette.white }}
+        style={{ flex: 1, backgroundColor: isDark ? '#0b0f17' : '#f5f6f8' }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView style={[styles.container, isDark && styles.containerDark]}>
       <View style={[styles.header, isDark && styles.headerDark, { paddingTop: Math.max(insets.top, 16) }]}>
@@ -357,6 +358,17 @@ export default function GoalsScreen() {
       </View>
 
       {/* Macro Goals */}
+      {/* Weekly check-in */}
+      <WeeklyCheckinCard
+        isDark={isDark}
+        foods={foodEntries}
+        weights={weightManager.history}
+        stats={stats}
+        goals={goals}
+        onApply={applyCheckin}
+        openKey={typeof checkin === 'string' ? checkin : undefined}
+      />
+
       <View style={[styles.card, isDark && styles.cardDark]}>
         <Text style={[styles.cardTitle, isDark && styles.textDark]}>🎯 Daily Macro Goals</Text>
         
@@ -571,31 +583,34 @@ export default function GoalsScreen() {
         {weightManager.history.length > 0 && (
           <View style={styles.weightHistory}>
             <Text style={[styles.historyTitle, isDark && styles.historyTitleDark]}>Recent Entries</Text>
-            {weightManager.history.slice(0, 10).map((entry) => (
+            {weightManager.history.slice(0, showAllWeights ? 30 : 4).map((entry) => (
               <View key={entry.timestamp} style={[styles.weightEntry, isDark && styles.weightEntryDark]}>
                 <View>
-                  <Text style={styles.weightValue}>{entry.weight} kg</Text>
-                  <Text style={[styles.weightDate, isDark && styles.historyTimeDark]}>{entry.date}</Text>
+                  <Text style={[styles.weightValue, isDark && styles.weightValueDark]}>{entry.weight} kg</Text>
+                  <Text style={[styles.weightDate, isDark && styles.historyTimeDark]}>
+                    {new Date(entry.timestamp).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </Text>
                 </View>
-                <Pressable onPress={() => deleteWeightEntry(entry.timestamp)}>
+                <Pressable
+                  onPress={() => deleteWeightEntry(entry.timestamp)}
+                  hitSlop={8}
+                  style={styles.deleteHit}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${entry.weight} kg weigh-in`}>
                   <Text style={styles.deleteButton}>✕</Text>
                 </Pressable>
               </View>
             ))}
+            {weightManager.history.length > 4 && (
+              <Pressable onPress={() => setShowAllWeights((v) => !v)} style={styles.expandButton} accessibilityRole="button">
+                <Text style={[styles.expandButtonText, isDark && styles.linkDark]}>
+                  {showAllWeights ? 'Show less' : `Show all (${Math.min(weightManager.history.length, 30)})`}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </View>
-
-      {/* Weekly check-in */}
-      <WeeklyCheckinCard
-        isDark={isDark}
-        foods={foodEntries}
-        weights={weightManager.history}
-        stats={stats}
-        goals={goals}
-        onApply={applyCheckin}
-        openKey={typeof checkin === 'string' ? checkin : undefined}
-      />
 
       {/* Adaptive maintenance estimate */}
       <TdeeCard
@@ -646,7 +661,7 @@ export default function GoalsScreen() {
             <Pressable
               style={styles.expandButton}
               onPress={() => setShowMacroCycling(!showMacroCycling)}>
-              <Text style={[styles.expandButtonText, isDark && styles.textDark]}>
+              <Text style={[styles.expandButtonText, isDark && styles.linkDark]}>
                 {showMacroCycling ? '▼ Hide targets' : '▶ Edit targets'}
               </Text>
             </Pressable>
@@ -722,15 +737,22 @@ export default function GoalsScreen() {
       <View style={[styles.card, isDark && styles.cardDark]}>
         <View style={styles.bodyHeaderRow}>
           <Text style={[styles.cardTitle, isDark && styles.textDark]}>💉 Diabetes Management</Text>
-          <Pressable style={[styles.toggleButtonCircle, isDark && styles.toggleButtonDark, diabetesMode && styles.toggleButtonActive]} onPress={toggleDiabetesMode}>
-            <View style={[styles.circleIndicator, diabetesMode && styles.circleIndicatorFilled]} />
+          <Pressable
+            style={[styles.toggleButton, isDark && styles.toggleButtonDark, diabetesMode && styles.toggleButtonActive]}
+            onPress={toggleDiabetesMode}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: !!diabetesMode }}
+            accessibilityLabel="Diabetes management">
+            <Text style={[styles.toggleButtonText, isDark && styles.toggleButtonTextDark, diabetesMode && { color: '#fff' }]}>
+              {diabetesMode ? 'On' : 'Off'}
+            </Text>
           </Pressable>
         </View>
 
         {diabetesMode && (
           <View style={styles.diabetesContainer}>
             <Pressable style={styles.expandButton} onPress={() => setShowDiabetes(!showDiabetes)}>
-              <Text style={[styles.expandButtonText, isDark && styles.textDark]}>
+              <Text style={[styles.expandButtonText, isDark && styles.linkDark]}>
                 {showDiabetes ? '▼ Hide Tracking' : '▶ Show Tracking'}
               </Text>
             </Pressable>
@@ -780,7 +802,7 @@ export default function GoalsScreen() {
                             <Text style={[styles.historyContext, isDark && styles.historyContextDark]}>{entry.context}</Text>
                             <Text style={[styles.historyTime, isDark && styles.historyTimeDark]}>{new Date(entry.timestamp).toLocaleString()}</Text>
                           </View>
-                          <Pressable onPress={() => deleteGlucoseEntry(entry.timestamp)}>
+                          <Pressable onPress={() => deleteGlucoseEntry(entry.timestamp)} style={styles.deleteHit} accessibilityRole="button" accessibilityLabel="Delete glucose reading">
                             <Text style={styles.deleteButton}>✕</Text>
                           </Pressable>
                         </View>
@@ -840,7 +862,7 @@ export default function GoalsScreen() {
                             {entry.note && <Text style={[styles.historyContext, isDark && styles.historyContextDark]}>{entry.note}</Text>}
                             <Text style={[styles.historyTime, isDark && styles.historyTimeDark]}>{new Date(entry.timestamp).toLocaleString()}</Text>
                           </View>
-                          <Pressable onPress={() => deleteInsulinEntry(entry.timestamp)}>
+                          <Pressable onPress={() => deleteInsulinEntry(entry.timestamp)} style={styles.deleteHit} accessibilityRole="button" accessibilityLabel="Delete insulin entry">
                             <Text style={styles.deleteButton}>✕</Text>
                           </Pressable>
                         </View>
@@ -857,6 +879,7 @@ export default function GoalsScreen() {
           </View>
         )}
       </View>
+      <View style={{ height: 24 + insets.bottom }} />
       </ScrollView>
     </KeyboardAvoidingView>
     </>
@@ -866,51 +889,50 @@ export default function GoalsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Palette.white,
+    backgroundColor: '#f5f6f8',
   },
   containerDark: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#0b0f17',
   },
   header: {
-    paddingBottom: 20,
+    paddingBottom: 4,
     paddingHorizontal: 20,
-    backgroundColor: Palette.lightGray,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e5e5',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  headerDark: {
-    backgroundColor: '#1a1a1a',
-    borderBottomColor: '#333',
-  },
+  headerDark: {},
   headerTitle: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: Palette.primary,
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: '#0f172a',
     flex: 1,
   },
   card: {
     margin: 16,
+    marginBottom: 0,
     padding: 20,
     backgroundColor: Palette.white,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#e5e5e5',
+    borderColor: '#e6e9ef',
   },
   cardDark: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#333',
+    backgroundColor: '#141a24',
+    borderColor: '#232c3a',
   },
   cardTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: Palette.primary,
-    marginBottom: 20,
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 16,
   },
   textDark: {
-    color: '#60a5fa',
+    color: '#f3f4f6',
+  },
+  linkDark: {
+    color: '#7ab4ff',
   },
   textSecondaryDark: {
     color: '#9ca3af',
@@ -1201,6 +1223,7 @@ const styles = StyleSheet.create({
   },
   weightInput: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: Palette.lightGray2,
     padding: 12,
     borderRadius: 8,
@@ -1249,18 +1272,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 12,
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 8,
+    paddingVertical: 6,
+    paddingLeft: 14,
+    paddingRight: 4,
+    backgroundColor: '#f1f3f7',
+    borderRadius: 12,
     marginBottom: 8,
   },
   weightEntryDark: {
-    backgroundColor: '#262626',
+    backgroundColor: '#1b2230',
   },
   weightValue: {
     fontSize: 16,
     fontWeight: '600',
-    color: Palette.primary,
+    color: '#0f172a',
+  },
+  weightValueDark: {
+    color: '#f3f4f6',
+  },
+  deleteHit: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weightDate: {
     fontSize: 12,
@@ -1268,10 +1302,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   deleteButton: {
-    color: Palette.error,
-    fontSize: 20,
-    fontWeight: 'bold',
-    padding: 8,
+    color: '#9ca3af',
+    fontSize: 18,
+    fontWeight: '600',
   },
   cyclingDayRow: {
     flexDirection: 'row',

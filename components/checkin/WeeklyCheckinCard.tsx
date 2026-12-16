@@ -71,7 +71,7 @@ export function WeeklyCheckinCard({ isDark, foods, weights, stats, goals, onAppl
         }}
         accessibilityRole="button"
       >
-        <Text style={[s.buttonText, !c.ready && s.buttonTextQuiet, !c.ready && isDark && s.titleDark]}>
+        <Text style={[s.buttonText, !c.ready && s.buttonTextQuiet, !c.ready && isDark && s.linkDark]}>
           {c.ready ? 'Start check-in' : 'Review plan & targets'}
         </Text>
       </Pressable>
@@ -99,11 +99,12 @@ export function WeeklyCheckinCard({ isDark, foods, weights, stats, goals, onAppl
 }
 
 const s = StyleSheet.create({
-  card: { margin: 16, padding: 20, backgroundColor: Palette.white, borderRadius: 16, borderWidth: 1, borderColor: '#e5e5e5' },
-  cardDark: { backgroundColor: '#1a1a1a', borderColor: '#333' },
+  card: { margin: 16, marginBottom: 0, padding: 20, backgroundColor: Palette.white, borderRadius: 20, borderWidth: 1, borderColor: '#e6e9ef' },
+  cardDark: { backgroundColor: '#141a24', borderColor: '#232c3a' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  title: { fontSize: 20, fontWeight: 'bold', color: Palette.primary },
-  titleDark: { color: '#60a5fa' },
+  title: { fontSize: 19, fontWeight: '700', color: '#0f172a' },
+  titleDark: { color: '#f3f4f6' },
+  linkDark: { color: '#7ab4ff' },
   badge: { backgroundColor: 'rgba(22,163,74,0.14)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   badgeText: { color: '#16a34a', fontWeight: '700', fontSize: 12 },
   sub: { fontSize: 14, lineHeight: 20, color: '#4b5563' },

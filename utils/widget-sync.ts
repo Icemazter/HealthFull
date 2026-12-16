@@ -18,7 +18,9 @@ export interface WidgetSyncState {
   lastSentAt?: number;
   lastHash?: string;
   /** Short reason the last attempt failed, cleared on success */
-  lastError?: 'storage-not-configured' | 'forbidden' | 'network' | 'server';
+  lastError?: 'storage-not-configured' | 'storage-error' | 'forbidden' | 'network' | 'server';
+  /** Non-secret detail for the settings card: storage env var names seen, or the error */
+  lastErrorDetail?: string;
 }
 
 const hex = (bytes: number) => {
@@ -88,10 +90,13 @@ export async function syncWidgetNow(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: state.id, secret: state.secret, snapshot }),
     });
-    if (res.ok) next = { ...state, lastSentAt: now, lastHash: hash, lastError: undefined };
-    else if (res.status === 503) next = { ...state, lastError: 'storage-not-configured' };
-    else if (res.status === 403) next = { ...state, lastError: 'forbidden' };
-    else next = { ...state, lastError: 'server' };
+    const info = res.ok ? null : await res.json().catch(() => null);
+    if (res.ok) next = { ...state, lastSentAt: now, lastHash: hash, lastError: undefined, lastErrorDetail: undefined };
+    else if (res.status === 503)
+      next = { ...state, lastError: 'storage-not-configured', lastErrorDetail: Array.isArray(info?.seen) ? info.seen.join(', ') : undefined };
+    else if (res.status === 403) next = { ...state, lastError: 'forbidden', lastErrorDetail: undefined };
+    else if (info?.error === 'storage-error') next = { ...state, lastError: 'storage-error', lastErrorDetail: String(info.detail ?? '') };
+    else next = { ...state, lastError: 'server', lastErrorDetail: `HTTP ${res.status}` };
   } catch {
     next = { ...state, lastError: 'network' };
   }

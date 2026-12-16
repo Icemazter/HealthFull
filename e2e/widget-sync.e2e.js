@@ -51,7 +51,7 @@ const server = require(out);
   const turnOn = page.getByRole('button', { name: 'Turn on widget sync' });
   await turnOn.scrollIntoViewIfNeeded();
   await turnOn.click();
-  await page.getByText('Waiting for storage to be set up on Vercel').waitFor();
+  await page.getByText(/^Waiting for storage: your site has no database settings yet/).waitFor();
   const sync = await storage('widget_sync');
   assert.match(sync.id, /^[a-f0-9]{32}$/);
   assert.ok(await page.getByText(sync.id).isVisible(), 'code shown');

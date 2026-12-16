@@ -53,8 +53,31 @@ describe('widget sync server', () => {
   it('says clearly when storage is not set up', async () => {
     const res = await handleGet(get(ID), null);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ synced: false, reason: 'storage-not-configured' });
+    expect(await res.json()).toEqual({ synced: false, reason: 'storage-not-configured', seen: [] });
     const post503 = await handlePost(post({ id: ID, secret: SECRET, snapshot }), null);
     expect(post503.status).toBe(503);
+  });
+});
+
+describe('storage settings', () => {
+  const { findStorage, storageEnvNames } = require('@/server/widget-sync');
+  it('finds the REST pair under default, Upstash or prefixed names', () => {
+    expect(findStorage({ KV_REST_API_URL: 'https://a', KV_REST_API_TOKEN: 't' })).toEqual({ kind: 'rest', url: 'https://a', token: 't' });
+    expect(findStorage({ UPSTASH_REDIS_REST_URL: 'https://b', UPSTASH_REDIS_REST_TOKEN: 'u' })).toEqual({ kind: 'rest', url: 'https://b', token: 'u' });
+    expect(findStorage({ STORAGE_KV_REST_API_URL: 'https://c', STORAGE_KV_REST_API_TOKEN: 'v' })).toEqual({ kind: 'rest', url: 'https://c', token: 'v' });
+  });
+  it('falls back to a redis:// URL, and finds nothing otherwise', () => {
+    expect(findStorage({ REDIS_URL: 'rediss://default:pw@host:6379' })).toEqual({ kind: 'tcp', url: 'rediss://default:pw@host:6379' });
+    expect(findStorage({ HEALTH_REDIS_URL: 'redis://h:1' })).toEqual({ kind: 'tcp', url: 'redis://h:1' });
+    expect(findStorage({ KV_REST_API_URL: 'https://a' })).toBeNull();
+    expect(findStorage({ PATH: '/bin' })).toBeNull();
+  });
+  it('reports only names, and a failing store as storage-error', async () => {
+    expect(storageEnvNames({ KV_URL: 'secret', PATH: '/bin', MY_REDIS_URL: 'x', EMPTY_KV: '' })).toEqual(['KV_URL', 'MY_REDIS_URL']);
+    const broken = { get: async () => { throw new Error('storage 401'); }, set: async () => {} };
+    const res = await handlePost(post({ id: ID, secret: SECRET, snapshot }), broken);
+    expect(res.status).toBe(502);
+    expect((await res.json()).detail).toBe('storage 401');
+    expect((await (await handleGet(get(ID), broken)).json()).reason).toBe('storage-error');
   });
 });
