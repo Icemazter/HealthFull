@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Palette } from '../../constants/theme';
+import { selectAllOnFocus } from '@/utils/select-on-focus';
 
 export type VolumeUnit = 'ml' | 'dl' | 'tbsp' | 'tsp';
 
@@ -38,7 +39,7 @@ export const ServingSelector = React.memo(function ServingSelector({
             keyboardType="numeric"
             placeholder="100"
             placeholderTextColor={Palette.gray}
-            selectTextOnFocus
+            {...selectAllOnFocus}
           />
         </View>
         {unitType === 'g' ? (

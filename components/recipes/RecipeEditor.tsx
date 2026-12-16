@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoodPicker } from '@/components/food/FoodPicker';
 import { MealPrepCreator } from './MealPrepCreator';
 import { fmt, recipeColors } from './theme';
+import { selectAllOnFocus } from '@/utils/select-on-focus';
 
 interface Props {
   visible: boolean;
@@ -206,7 +207,7 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, recipes = [], ope
                   return rest;
                 })}
                 keyboardType="decimal-pad"
-                selectTextOnFocus
+                {...selectAllOnFocus}
                 accessibilityLabel={`Grams of ${ing.name}`}
               />
               <Text style={[styles.gramUnit, { color: c.sub }]}>g</Text>
@@ -247,7 +248,7 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, recipes = [], ope
             <Text style={[styles.rowLabel, { color: c.text }]}>Cooked weight (optional)</Text>
             <View style={styles.cookedRow}>
               <TextInput
-                style={[input, { flex: 1 }]}
+                style={[input, { flex: 1, minWidth: 0 }]}
                 value={cookedText}
                 onChangeText={changeCooked}
                 keyboardType="decimal-pad"

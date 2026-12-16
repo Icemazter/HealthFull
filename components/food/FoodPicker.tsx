@@ -5,6 +5,7 @@ import { gramsPerServing, Nutrients, nutritionPer100Cooked, Recipe, scaleNutrien
 import React, { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { fmt, recipeColors } from '@/components/recipes/theme';
+import { selectAllOnFocus } from '@/utils/select-on-focus';
 
 interface Candidate {
   key: string;
@@ -108,7 +109,9 @@ export function FoodPicker({
   const [library, setLibrary] = useState<Candidate[]>([]);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Candidate | null>(null);
-  const [grams, setGrams] = useState('100');
+  const [grams, setGrams] = useState('');
+  // Shown as the hint and used when nothing is typed
+  const [defaultGrams, setDefaultGrams] = useState(100);
   const [manual, setManual] = useState(false);
   const [m, setM] = useState({ name: '', calories: '', protein: '', carbs: '', fat: '', fiber: '', grams: '100' });
   const [quick, setQuick] = useState(false);
@@ -128,10 +131,11 @@ export function FoodPicker({
   const choose = (cand: Candidate) => {
     feedback.selection();
     setSelected(cand);
-    setGrams(fmt(cand.servingSize ?? 100, 1));
+    setGrams('');
+    setDefaultGrams(Math.round((cand.servingSize ?? 100) * 10) / 10);
   };
 
-  const amount = parse(grams);
+  const amount = grams.trim() === '' ? defaultGrams : parse(grams);
   const preview = selected && amount > 0 ? scaleNutrients(selected.per100, amount / 100) : null;
 
   const addSelected = async () => {
@@ -210,7 +214,9 @@ export function FoodPicker({
               onChangeText={setGrams}
               keyboardType="decimal-pad"
               autoFocus
-              selectTextOnFocus
+              placeholder={fmt(defaultGrams, 1)}
+              placeholderTextColor={c.sub}
+              {...selectAllOnFocus}
               accessibilityLabel={`Amount in ${selected.unit}`}
               onSubmitEditing={addSelected}
             />
@@ -221,8 +227,8 @@ export function FoodPicker({
               <Pressable
                 key={g}
                 onPress={() => setGrams(fmt(g, 1))}
-                style={[styles.chip, { backgroundColor: parse(grams) === g ? c.chipActive : c.chip }]}>
-                <Text style={{ color: parse(grams) === g ? '#fff' : c.text, fontWeight: '600' }}>
+                style={[styles.chip, { backgroundColor: amount === g ? c.chipActive : c.chip }]}>
+                <Text style={{ color: amount === g ? '#fff' : c.text, fontWeight: '600' }}>
                   {g === selected.servingSize && selected.source === 'basic' ? `${fmt(g)} ${selected.unit} (typical)` : `${fmt(g)} ${selected.unit}`}
                 </Text>
               </Pressable>
@@ -429,7 +435,7 @@ const styles = StyleSheet.create({
   foodTitle: { fontSize: 22, fontWeight: '800' },
   sub: { fontSize: 14, marginTop: 4, lineHeight: 20 },
   amountRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, gap: 10 },
-  amountInput: { flex: 1, fontSize: 28, fontWeight: '700', paddingVertical: 12 },
+  amountInput: { flex: 1, minWidth: 0, fontSize: 28, fontWeight: '700', paddingVertical: 12 },
   unit: { fontSize: 20, fontWeight: '600', width: 36 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20 },

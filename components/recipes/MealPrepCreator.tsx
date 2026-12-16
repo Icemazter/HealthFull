@@ -20,6 +20,7 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { selectAllOnFocus } from '@/utils/select-on-focus';
 
 interface MealPrepCreatorProps {
   visible: boolean;
@@ -317,7 +318,7 @@ export const MealPrepCreator = React.memo(function MealPrepCreator({
                                   }
                                   keyboardType="decimal-pad"
                                   autoFocus
-                                  selectTextOnFocus
+                                  {...selectAllOnFocus}
                                 />
                               ) : (
                                 <Pressable

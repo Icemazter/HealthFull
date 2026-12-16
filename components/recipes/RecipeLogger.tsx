@@ -15,6 +15,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fmt, recipeColors } from './theme';
+import { selectAllOnFocus } from '@/utils/select-on-focus';
 
 export interface RecipeLogData extends Nutrients {
   name: string;
@@ -121,7 +122,7 @@ export function RecipeLogger({ visible, recipe, isDark = false, onLog, onCancel,
                 Recipe makes {fmt(recipeServings(recipe), 1)} serving{recipeServings(recipe) === 1 ? '' : 's'}
                 {recipeYieldGrams(recipe) ? ` (≈ ${fmt(gramsPerServing(recipe))} g each)` : ''}.
               </Text>
-              <TextInput style={[input, styles.big]} value={servings} onChangeText={setServings} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Servings" />
+              <TextInput style={[input, styles.big]} value={servings} onChangeText={setServings} keyboardType="decimal-pad" {...selectAllOnFocus} accessibilityLabel="Servings" />
               <View style={styles.chips}>
                 {[0.5, 1, 1.5, 2].map((v) => (
                   <Pressable key={v} style={chip(parse(servings) === v)} onPress={() => setServings(String(v))}>
@@ -141,7 +142,7 @@ export function RecipeLogger({ visible, recipe, isDark = false, onLog, onCancel,
                   : `No cooked weight saved, so the raw total (${fmt(recipeYieldGrams(recipe))} g) is used — add it in Edit for accuracy.`}
               </Text>
               <View style={styles.gramsRow}>
-                <TextInput style={[input, styles.big, { flex: 1 }]} value={grams} onChangeText={setGrams} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Grams" />
+                <TextInput style={[input, styles.big, { flex: 1, minWidth: 0 }]} value={grams} onChangeText={setGrams} keyboardType="decimal-pad" {...selectAllOnFocus} accessibilityLabel="Grams" />
                 <Text style={[styles.unit, { color: c.sub }]}>g</Text>
               </View>
             </>
