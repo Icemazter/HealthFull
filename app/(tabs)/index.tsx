@@ -1,6 +1,7 @@
 import { CheckinReadyCard } from '@/components/checkin/CheckinReadyCard';
 import { DailyStatusCard } from '@/components/home/DailyStatusCard';
 import { ProgressRing } from '@/components/home/ProgressRing';
+import { UndoSnackbar } from '@/components/home/UndoSnackbar';
 import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
 import { MacroSuggestion } from '@/components/ai/MacroSuggestion';
 import { NaturalLanguageLogger } from '@/components/ai/NaturalLanguageLogger';
@@ -39,7 +40,7 @@ const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
 export default function HomeScreen() {
   const { isDark, colorScheme, toggleTheme } = useAppTheme();
   const foodManager = useFoodManager();
-  const { recipes, saveRecipe, deleteRecipe } = useRecipes();
+  const { recipes, saveRecipe, deleteRecipe, restoreRecipe } = useRecipes();
   const [goals, setGoals] = usePersistedState(STORAGE_KEYS.MACRO_GOALS, { calories: 2000, protein: 150, carbs: 200, fat: 65, fiber: 30 });
   const [diabetesMode] = usePersistedState(STORAGE_KEYS.DIABETES_MODE, false);
   const [lastBackupAt] = usePersistedState<number | null>(LAST_BACKUP_KEY, null);
@@ -214,6 +215,28 @@ export default function HomeScreen() {
     },
     [deleteRecipe, closeEditor]
   );
+
+  // Swipe-to-delete: gone at once, with a few seconds to undo (one at a time:
+  // a new delete replaces the snackbar and the earlier delete stays done)
+  const [undoDelete, setUndoDelete] = useState<{ recipe: Recipe; index: number; id: number } | null>(null);
+  const [restoredId, setRestoredId] = useState<string | null>(null);
+
+  const handleSwipeDelete = useCallback(
+    async (recipe: Recipe) => {
+      const removed = await deleteRecipe(recipe.id);
+      if (removed) setUndoDelete({ ...removed, id: Date.now() });
+    },
+    [deleteRecipe]
+  );
+
+  const handleUndoDelete = useCallback(async () => {
+    if (!undoDelete) return;
+    setUndoDelete(null);
+    setRestoredId(undoDelete.recipe.id);
+    await restoreRecipe(undoDelete.recipe, undoDelete.index);
+  }, [undoDelete, restoreRecipe]);
+
+  const dismissUndo = useCallback(() => setUndoDelete(null), []);
 
   // Scanning an ingredient leaves this screen; keep the draft and reopen after
   const handleScanIngredient = useCallback((draft: Recipe) => {
@@ -551,6 +574,8 @@ export default function HomeScreen() {
               onEditRecipe={handleEditRecipe}
               onLogRecipe={setLoggingRecipe}
               onCreateNew={handleCreateRecipe}
+              onDeleteRecipe={handleSwipeDelete}
+              restoredId={restoredId}
             />
             {recipes.length > 0 && (
               <Pressable
@@ -567,6 +592,16 @@ export default function HomeScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {undoDelete && (
+        <UndoSnackbar
+          id={undoDelete.id}
+          isDark={isDark}
+          message={`Deleted “${undoDelete.recipe.name}”`}
+          onUndo={handleUndoDelete}
+          onDismiss={dismissUndo}
+        />
+      )}
 
       <ManualEntryModal
         visible={showManualEntry}

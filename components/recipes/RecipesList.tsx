@@ -2,6 +2,7 @@ import { nutritionPerServing, Recipe, recipeServings } from '@/utils/recipes';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
+import { GuardPress, SwipeToDelete } from './SwipeToDelete';
 import { fmt } from './theme';
 
 interface RecipeListProps {
@@ -10,10 +11,22 @@ interface RecipeListProps {
   onEditRecipe: (recipe: Recipe) => void;
   onLogRecipe: (recipe: Recipe) => void;
   onCreateNew: () => void;
+  /** Swipe a row right (or the screen reader's Delete action) removes it. */
+  onDeleteRecipe?: (recipe: Recipe) => void;
+  /** A recipe just brought back by Undo: it slides back in. */
+  restoredId?: string | null;
 }
 
-/** Recipes on the nutrition screen: tap to log, "Edit" to change. */
-export const RecipesList = React.memo(function RecipesList({ recipes, isDark = false, onEditRecipe, onLogRecipe, onCreateNew }: RecipeListProps) {
+/** Recipes on the nutrition screen: tap to log, "Edit" to change, swipe right to delete. */
+export const RecipesList = React.memo(function RecipesList({
+  recipes,
+  isDark = false,
+  onEditRecipe,
+  onLogRecipe,
+  onCreateNew,
+  onDeleteRecipe,
+  restoredId,
+}: RecipeListProps) {
   const c = homeColors(isDark);
   const sorted = [...recipes].sort((a, b) => (b.lastModified ?? 0) - (a.lastModified ?? 0));
 
@@ -40,17 +53,21 @@ export const RecipesList = React.memo(function RecipesList({ recipes, isDark = f
           {sorted.map((recipe, i) => {
             const per = nutritionPerServing(recipe);
             const servings = recipeServings(recipe);
-            return (
+            const row = (guardPress: GuardPress, requestDelete?: () => void, swiping = false) => (
               <Pressable
-                key={recipe.id}
                 style={({ pressed }) => [
                   styles.row,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-                  pressed && { backgroundColor: c.quiet },
+                  !onDeleteRecipe && i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                  pressed && !swiping && { backgroundColor: c.quiet },
                 ]}
-                onPress={() => onLogRecipe(recipe)}
+                onPress={guardPress(() => onLogRecipe(recipe))}
                 accessibilityRole="button"
-                accessibilityLabel={`Log ${recipe.name}`}>
+                accessibilityLabel={`Log ${recipe.name}`}
+                accessibilityHint={onDeleteRecipe ? 'Swipe right to delete' : undefined}
+                accessibilityActions={requestDelete ? [{ name: 'delete', label: 'Delete recipe' }] : undefined}
+                onAccessibilityAction={(e) => {
+                  if (e.nativeEvent.actionName === 'delete') requestDelete?.();
+                }}>
                 <View style={styles.rowText}>
                   <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>{recipe.name}</Text>
                   <Text style={[styles.info, { color: c.sub }]}>
@@ -63,7 +80,7 @@ export const RecipesList = React.memo(function RecipesList({ recipes, isDark = f
                   </Text>
                 </View>
                 <Pressable
-                  onPress={() => onEditRecipe(recipe)}
+                  onPress={guardPress(() => onEditRecipe(recipe))}
                   style={({ pressed }) => [styles.editBtn, { backgroundColor: pressed ? c.border : c.quiet }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Edit ${recipe.name}`}>
@@ -73,6 +90,18 @@ export const RecipesList = React.memo(function RecipesList({ recipes, isDark = f
                   <Text style={[styles.logText, { color: c.onAccent }]}>Log</Text>
                 </View>
               </Pressable>
+            );
+            if (!onDeleteRecipe) return <React.Fragment key={recipe.id}>{row((fn) => fn)}</React.Fragment>;
+            return (
+              <SwipeToDelete
+                key={recipe.id}
+                isDark={isDark}
+                divider={i > 0}
+                animateIn={recipe.id === restoredId}
+                deleteLabel={`Delete ${recipe.name}`}
+                onDelete={() => onDeleteRecipe(recipe)}>
+                {({ guardPress, requestDelete, swiping }) => row(guardPress, requestDelete, swiping)}
+              </SwipeToDelete>
             );
           })}
         </View>
