@@ -1,0 +1,59 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "today's check-in: weigh-in, breakfast, lunch, dinner logged; what is due now; logging streak",
+  "asked": "a widget that motivates and reminds",
+  "theme": false,
+  "build": "meds",
+  "things": ["dinner plate", "bathroom scale", "kitchen timer", "meal tray", "day planner strip", "flame of a stove"],
+  "ideas": [
+    {
+      "name": "Plate of the day",
+      "body": "a round plate cut into 4 arcs, filled green as each check-in is done, on a white or near-black ground",
+      "holds": "centre of the plate shows how many check-ins are left; arcs show which are done; rows beside name each with a tick",
+      "detail": "no cutlery, no rim, no food drawing",
+      "own": false,
+      "ground": "#FFFFFF #1F8A4C #E8F3EC #121419 #2A3A30",
+      "type": "rounded",
+      "rows": "empty ring or green check, name, due time at the end",
+      "fit": 5,
+      "calm": false
+    },
+    {
+      "name": "Day strip",
+      "body": "a horizontal line of the day from 6 to 22 with 4 stops as dots on it, a needle at the current hour",
+      "holds": "the next stop is the hero in words; dots fill when done",
+      "detail": "no hour labels except stop times",
+      "own": false,
+      "ground": "#F4F7FB #2563EB #DCE6F7 #10151F #1E2A40",
+      "type": "default",
+      "rows": "time, name, tick",
+      "fit": 4,
+      "calm": false
+    },
+    {
+      "name": "Scale display",
+      "body": "a squared bathroom-scale face with a dark digital window that holds the streak in days",
+      "holds": "window shows streak; 4 small segments under it show check-ins",
+      "detail": "no feet pads, no brand",
+      "own": false,
+      "ground": "#EEF1EF #1B1F1D #FF7A3D #151816 #2B302D",
+      "type": "rounded",
+      "rows": "segment, name",
+      "fit": 3,
+      "calm": false
+    },
+    {
+      "name": "Plain card",
+      "body": "white card, ink text, gray time, 1 green for ticks and the count",
+      "holds": "count left as hero number, rows with rings",
+      "detail": "no shapes besides rings",
+      "own": false,
+      "ground": "#FFFFFF #111827 #16A34A #0F1115 #E5E7EB",
+      "type": "default",
+      "rows": "ring, name, due time",
+      "fit": 4,
+      "calm": true
+    }
+  ]
+}

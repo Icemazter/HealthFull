@@ -45,3 +45,11 @@ app-example
 .vercel
 barcode.png
 barcode.y4m
+
+# Widget checker output (widget.js / widget.json are the source)
+widget/*.svg
+widget/index.html
+widget/preview.json
+widget/start.js
+widget/kept
+widget/.rounds.json

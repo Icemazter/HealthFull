@@ -1,0 +1,55 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//HealthFull//Daily reminders//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:HealthFull reminders
+BEGIN:VEVENT
+UID:healthfull-weigh-reminder@healthfull
+DTSTAMP:20261216T000000Z
+DTSTART:20261217T071500
+DURATION:PT5M
+RRULE:FREQ=DAILY
+SUMMARY:HealthFull: morning weigh-in
+DESCRIPTION:Weigh in before breakfast. Open HealthFull and save it on the h
+ ome screen card.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:HealthFull: morning weigh-in
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:healthfull-lunch-reminder@healthfull
+DTSTAMP:20261216T000000Z
+DTSTART:20261217T131500
+DURATION:PT5M
+RRULE:FREQ=DAILY
+SUMMARY:HealthFull: log breakfast and lunch
+DESCRIPTION:Logging as you go is faster and more accurate than catching up 
+ tonight.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:HealthFull: log breakfast and lunch
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:healthfull-evening-reminder@healthfull
+DTSTAMP:20261216T000000Z
+DTSTART:20261217T203000
+DURATION:PT5M
+RRULE:FREQ=DAILY
+SUMMARY:HealthFull: log today's food
+DESCRIPTION:Finish today's log to keep your streak and your maintenance est
+ imate accurate.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:HealthFull: log today's food
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
