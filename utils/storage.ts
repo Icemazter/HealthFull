@@ -98,6 +98,9 @@ export const storage = {
   },
 };
 
+/** Hand-off from the scanner to the recipe editor */
+export const TEMP_SCANNED_INGREDIENT = 'TEMP_SCANNED_INGREDIENT';
+
 export const STORAGE_KEYS = {
   MACRO_GOALS: 'macro_goals',
   BODY_STATS: 'body_stats',

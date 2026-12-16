@@ -1,245 +1,93 @@
-import { Palette } from '@/constants/theme';
-import { feedback } from '@/utils/feedback';
-import { Recipe } from '@/utils/recipes';
-import React, { useState } from 'react';
-import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View
-} from 'react-native';
+import { nutritionPerServing, Recipe, recipeServings } from '@/utils/recipes';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { fmt, recipeColors } from './theme';
 
 interface RecipeListProps {
   recipes: Recipe[];
-  onSelectRecipe: (recipe: Recipe) => void;
-  onDeleteRecipe: (recipeId: string) => void;
+  isDark?: boolean;
+  onEditRecipe: (recipe: Recipe) => void;
+  onLogRecipe: (recipe: Recipe) => void;
   onCreateNew: () => void;
-  onLogRecipe?: (recipe: Recipe) => void;
 }
 
-export const RecipesList = React.memo(function RecipesList({
-  recipes,
-  onSelectRecipe,
-  onDeleteRecipe,
-  onCreateNew,
-  onLogRecipe,
-}: RecipeListProps) {
-  const [editMode, setEditMode] = useState(false);
+/** Recipes on the nutrition screen: tap to log, "Edit" to change. */
+export const RecipesList = React.memo(function RecipesList({ recipes, isDark = false, onEditRecipe, onLogRecipe, onCreateNew }: RecipeListProps) {
+  const c = recipeColors(isDark);
+  const sorted = [...recipes].sort((a, b) => (b.lastModified ?? 0) - (a.lastModified ?? 0));
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>🍳 Recipes</Text>
-        <View style={styles.headerButtons}>
-          {recipes.length > 0 && (
-            <Pressable
-              style={[styles.editButton, editMode && styles.editButtonActive]}
-              onPress={() => setEditMode(!editMode)}>
-              <Text style={[styles.editButtonText, editMode && styles.editButtonTextActive]}>
-                {editMode ? 'Done' : 'Edit'}
-              </Text>
-            </Pressable>
-          )}
-          <Pressable style={styles.addButton} onPress={onCreateNew}>
-            <Text style={styles.addButtonText}>+ New</Text>
-          </Pressable>
-        </View>
+        <Text style={[styles.title, { color: c.text }]}>🍳 Recipes</Text>
+        <Pressable style={[styles.addButton, { backgroundColor: c.primary }]} onPress={onCreateNew} accessibilityRole="button" accessibilityLabel="New recipe">
+          <Text style={styles.addButtonText}>＋ New</Text>
+        </Pressable>
       </View>
 
-      {recipes.length === 0 ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>No recipes yet</Text>
-          <Text style={styles.emptySubtext}>Create your first meal prep recipe</Text>
-        </View>
+      {sorted.length === 0 ? (
+        <Pressable style={[styles.empty, { borderColor: c.border }]} onPress={onCreateNew}>
+          <Text style={[styles.emptyText, { color: c.text }]}>Build a recipe once, log it in two taps</Text>
+          <Text style={[styles.emptySub, { color: c.sub }]}>Great for meal prep and family dinners</Text>
+        </Pressable>
       ) : (
-        <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-          {recipes.map((recipe) => (
-            <View key={recipe.id} style={styles.recipeRow}>
-              {editMode && (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.deleteCircle,
-                    pressed && styles.deleteCirclePressed,
-                  ]}
-                  onPress={() => {
-                    feedback.confirm(
-                      'Delete Recipe',
-                      `Are you sure you want to delete "${recipe.name}"?`,
-                      () => onDeleteRecipe(recipe.id)
-                    );
-                  }}>
-                  <Text style={styles.deleteCircleText}>−</Text>
-                </Pressable>
-              )}
-              <Pressable
-                style={[styles.recipeCard, editMode && styles.recipeCardEdit]}
-                onPress={() => !editMode && onSelectRecipe(recipe)}>
-                <View style={styles.recipeContent}>
-                  <Text style={styles.recipeName}>{recipe.name}</Text>
-                  <Text style={styles.recipeInfo}>
-                    {recipe.ingredients.length} ingredients · {recipe.totalWeightInGrams}g total
-                    {recipe.mealpreps && recipe.mealpreps.length > 0
-                      ? ` · ${recipe.mealpreps.length} boxes`
-                      : ''}
-                  </Text>
-                </View>
-                {!editMode && (
-                  <View style={styles.recipeActions}>
-                    {onLogRecipe && (
-                      <Pressable
-                        style={styles.logButton}
-                        onPress={() => onLogRecipe(recipe)}>
-                        <Text style={styles.logButtonText}>Log 📝</Text>
-                      </Pressable>
-                    )}
-                    <Text style={styles.chevron}>›</Text>
-                  </View>
-                )}
+        sorted.map((recipe) => {
+          const per = nutritionPerServing(recipe);
+          const servings = recipeServings(recipe);
+          return (
+            <Pressable
+              key={recipe.id}
+              style={({ pressed }) => [styles.card, { backgroundColor: pressed ? c.cardAlt : c.card, borderColor: c.border }]}
+              onPress={() => onLogRecipe(recipe)}
+              accessibilityRole="button"
+              accessibilityLabel={`Log ${recipe.name}`}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>{recipe.name}</Text>
+                <Text style={[styles.info, { color: c.sub }]}>
+                  {fmt(per.calories)} kcal · {fmt(per.protein)} g protein per serving
+                </Text>
+                <Text style={[styles.meta, { color: c.faint }]}>
+                  {servings > 1 ? `${fmt(servings, 1)} servings · ` : ''}
+                  {recipe.ingredients.length} ingredient{recipe.ingredients.length === 1 ? '' : 's'}
+                  {recipe.mealpreps?.length ? ` · ${recipe.mealpreps.length} boxes` : ''}
+                </Text>
+              </View>
+              <Pressable onPress={() => onEditRecipe(recipe)} hitSlop={10} style={[styles.editBtn, { backgroundColor: c.chip }]} accessibilityLabel={`Edit ${recipe.name}`}>
+                <Text style={[styles.editText, { color: c.text }]}>Edit</Text>
               </Pressable>
-            </View>
-          ))}
-        </ScrollView>
+              <View style={[styles.logPill, { backgroundColor: c.primary }]}>
+                <Text style={styles.logText}>Log</Text>
+              </View>
+            </Pressable>
+          );
+        })
       )}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  container: {
-    marginTop: 24,
-    paddingHorizontal: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  headerButtons: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Palette.darkGray,
-  },
-  editButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Palette.primary,
-  },
-  editButtonActive: {
-    backgroundColor: Palette.primary,
-  },
-  editButtonText: {
-    color: Palette.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  editButtonTextActive: {
-    color: '#fff',
-  },
-  addButton: {
-    backgroundColor: Palette.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  addButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  list: {
-    maxHeight: 300,
-  },
-  recipeRow: {
+  container: { marginHorizontal: 16, marginTop: 20, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  title: { fontSize: 20, fontWeight: '800' },
+  addButton: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18 },
+  addButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  empty: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 14, padding: 18, alignItems: 'center', gap: 4 },
+  emptyText: { fontSize: 15, fontWeight: '700' },
+  emptySub: { fontSize: 13 },
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
-  },
-  deleteCircle: {
-    width: 28,
-    height: 28,
+    gap: 10,
+    padding: 14,
     borderRadius: 14,
-    backgroundColor: '#FF3B30',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  deleteCirclePressed: {
-    backgroundColor: '#CC2F28',
-    transform: [{ scale: 0.95 }],
-  },
-  deleteCircleText: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: '700',
-    lineHeight: 22,
-  },
-  recipeCard: {
-    flex: 1,
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 12,
-    padding: 12,
-    borderLeftWidth: 4,
-    borderLeftColor: Palette.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  recipeCardEdit: {
-    opacity: 0.8,
-  },
-  recipeContent: {
-    flex: 1,
-  },
-  recipeName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Palette.darkGray,
-  },
-  recipeInfo: {
-    fontSize: 12,
-    color: Palette.gray,
-    marginTop: 4,
-  },
-  recipeActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logButton: {
-    backgroundColor: Palette.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  logButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chevron: {
-    fontSize: 24,
-    color: Palette.gray,
-    marginLeft: 8,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 32,
-  },
-  emptyText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Palette.gray,
-    marginBottom: 8,
-  },
-  emptySubtext: {
-    fontSize: 13,
-    color: Palette.gray,
-  },
+  name: { fontSize: 16, fontWeight: '700' },
+  info: { fontSize: 13, marginTop: 3 },
+  meta: { fontSize: 12, marginTop: 2 },
+  editBtn: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 14 },
+  editText: { fontSize: 13, fontWeight: '700' },
+  logPill: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 14 },
+  logText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 });

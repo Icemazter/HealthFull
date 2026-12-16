@@ -1,76 +1,64 @@
-import { createNewRecipe, Recipe } from '@/utils/recipes';
-import { storage, STORAGE_KEYS } from '@/utils/storage';
-import { useCallback, useEffect, useState } from 'react';
+import { normalizeRecipe, Recipe } from '@/utils/recipes';
+import { storage, storageEvents, STORAGE_KEYS } from '@/utils/storage';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+const normalizeAll = (list: Recipe[] | null | undefined) => (Array.isArray(list) ? list.map(normalizeRecipe) : []);
+
+/**
+ * Recipes in storage. Writes always start from the latest stored list (not a
+ * possibly stale render copy), so quick successive edits can't drop changes,
+ * and every screen using the hook stays in sync via storage events.
+ */
 export function useRecipes() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
+  const latest = useRef<Recipe[]>([]);
 
-  // Load recipes from storage on mount
-  useEffect(() => {
-    loadRecipes();
+  const apply = useCallback((list: Recipe[]) => {
+    latest.current = list;
+    setRecipes(list);
   }, []);
 
   const loadRecipes = useCallback(async () => {
-    try {
-      setLoading(true);
-      const stored = await storage.get<Recipe[]>(STORAGE_KEYS.RECIPES, []);
-      setRecipes(stored ?? []);
-    } catch (error) {
-      console.error('Error loading recipes:', error);
-      setRecipes([]);
-    } finally {
-      setLoading(false);
+    setLoading(true);
+    const stored = await storage.get<Recipe[]>(STORAGE_KEYS.RECIPES, []);
+    const normalized = normalizeAll(stored);
+    apply(normalized);
+    // Persist migrated data once (e.g. per-100g values, repaired basics)
+    if (JSON.stringify(normalized) !== JSON.stringify(stored ?? [])) {
+      await storage.set(STORAGE_KEYS.RECIPES, normalized);
     }
-  }, []);
+    setLoading(false);
+  }, [apply]);
 
-  const saveRecipes = useCallback(
-    async (updatedRecipes: Recipe[]) => {
-      try {
-        await storage.set(STORAGE_KEYS.RECIPES, updatedRecipes);
-        setRecipes(updatedRecipes);
-      } catch (error) {
-        console.error('Error saving recipes:', error);
-      }
-    },
-    []
-  );
+  useEffect(() => {
+    loadRecipes();
+    return storageEvents.subscribe(STORAGE_KEYS.RECIPES, (value) => apply(normalizeAll(value)));
+  }, [loadRecipes, apply]);
 
-  const addRecipe = useCallback(
-    async (name: string) => {
-      const newRecipe = createNewRecipe(name);
-      const updated = [...recipes, newRecipe];
-      await saveRecipes(updated);
-      return newRecipe;
+  const write = useCallback(async (update: (list: Recipe[]) => Recipe[]) => {
+    const current = normalizeAll(await storage.get<Recipe[]>(STORAGE_KEYS.RECIPES, []));
+    const next = update(current);
+    apply(next);
+    await storage.set(STORAGE_KEYS.RECIPES, next);
+  }, [apply]);
+
+  /** Insert or update by id. */
+  const saveRecipe = useCallback(
+    async (recipe: Recipe) => {
+      const r = normalizeRecipe({ ...recipe, lastModified: Date.now() });
+      await write((list) => (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]));
+      return r;
     },
-    [recipes, saveRecipes]
+    [write],
   );
 
   const deleteRecipe = useCallback(
     async (recipeId: string) => {
-      const updated = recipes.filter((r) => r.id !== recipeId);
-      setRecipes(updated);
-      await storage.set(STORAGE_KEYS.RECIPES, updated);
+      await write((list) => list.filter((r) => r.id !== recipeId));
     },
-    [recipes]
+    [write],
   );
 
-  const updateRecipe = useCallback(
-    async (updatedRecipe: Recipe) => {
-      const updated = recipes.map((r) =>
-        r.id === updatedRecipe.id ? updatedRecipe : r
-      );
-      await saveRecipes(updated);
-    },
-    [recipes, saveRecipes]
-  );
-
-  return {
-    recipes,
-    loading,
-    addRecipe,
-    deleteRecipe,
-    updateRecipe,
-    loadRecipes,
-  };
+  return { recipes, loading, saveRecipe, deleteRecipe, loadRecipes };
 }

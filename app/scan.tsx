@@ -2,6 +2,10 @@ import { ManualEntryModal } from '@/components/scan/ManualEntryModal';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
 import { convertAmount, VolumeUnit } from '@/utils/units';
+import { defaultMealForNow } from '@/utils/meals';
+import { findFoodByBarcode, rememberFood } from '@/utils/food-library';
+import { makeIngredient } from '@/utils/recipes';
+import { TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
@@ -24,16 +28,10 @@ interface FoodData {
   imageUrl?: string;
   servingSize?: number; // in grams or ml depending on unit
   unit?: 'g' | 'ml'; // Whether nutrition is per 100g or 100ml
+  barcode?: string;
 }
 
 
-const defaultMealForNow = (): 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' => {
-  const h = new Date().getHours();
-  if (h >= 4 && h < 11) return 'Breakfast';
-  if (h >= 11 && h < 15) return 'Lunch';
-  if (h >= 17 && h < 22) return 'Dinner';
-  return 'Snack';
-};
 
 const toNumber = (v: unknown): number => {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
@@ -73,6 +71,7 @@ export default function ScanScreen() {
   const scanLockRef = useRef(false);
   // Barcode that just came back "not found", so the camera doesn't loop on it
   const lastMissRef = useRef<{ code: string; at: number } | null>(null);
+  const lastBarcodeRef = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const webScannerRef = useRef<any>(null);
   const webScannerRunningRef = useRef(false);
@@ -401,6 +400,27 @@ export default function ScanScreen() {
       }
       
       const data = result.data;
+      lastBarcodeRef.current = data;
+
+      // Known product (scanned or typed in before): instant, works offline
+      const known = await findFoodByBarcode(data);
+      if (known) {
+        const food: FoodData = {
+          name: known.name,
+          nutrients: { ...known.per100 },
+          imageUrl: known.imageUrl,
+          servingSize: known.servingSize ?? 100,
+          unit: known.unit,
+          barcode: data,
+        };
+        setFoodData(food);
+        setServingSize(formatAmount(food.servingSize || 100));
+        setCustomAmount(formatAmount(food.servingSize || 100));
+        setUnitType(known.unit);
+        setShowOptions(true);
+        rememberFood({ ...known });
+        return;
+      }
 
       // Fetch from OpenFoodFacts API with timeout
       const controller = new AbortController();
@@ -491,7 +511,16 @@ export default function ScanScreen() {
           imageUrl: product.image_front_url || product.image_url,
           servingSize: servingQty > 0 ? servingQty : 100,
           unit: productUnit, // Track if nutrition is per 100g or 100ml
+          barcode: data,
         };
+        rememberFood({
+          name: food.name,
+          per100: food.nutrients,
+          unit: productUnit,
+          servingSize: servingQty > 0 ? servingQty : undefined,
+          barcode: data,
+          imageUrl: food.imageUrl,
+        });
 
         setFoodData(food);
         setServingSize(formatAmount(food.servingSize || 100));
@@ -542,21 +571,11 @@ export default function ScanScreen() {
 
       if (isRecipeMode) {
         // In recipe mode, pass ingredient back to recipe builder
-        const nutrients = ensureNutritionDefaults(foodData.nutrients);
-        const ingredient = {
-          id: `ing_${Date.now()}`,
-          name: foodData.name,
-          calories: nutrients.calories * multiplier,
-          protein: nutrients.protein * multiplier,
-          carbs: nutrients.carbs * multiplier,
-          fat: nutrients.fat * multiplier,
-          fiber: nutrients.fiber * multiplier,
-          weightInGrams: totalWeight,
-        };
+        const ingredient = makeIngredient(foodData.name, ensureNutritionDefaults(foodData.nutrients), totalWeight);
         
         // Store temp ingredient data BEFORE navigating back, so the recipe
         // builder's focus handler finds it when it re-renders
-        await storage.set('TEMP_SCANNED_INGREDIENT', ingredient);
+        await storage.set(TEMP_SCANNED_INGREDIENT, ingredient);
         router.back();
         if (!isWeb) {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1060,8 +1079,23 @@ export default function ScanScreen() {
           setShowManualEntry(false);
           if (scanLockRef.current) resumeScanning();
         }}
+        forRecipe={isRecipeMode}
         onAdd={async (entry) => {
           setShowManualEntry(false);
+          // A barcode that wasn't in the database: remember what was typed in
+          const code = lastMissRef.current?.code;
+          if (code && entry.per100) {
+            const baseName = entry.name.replace(/ \([\d.,]+ (g|ml)\)$/, '');
+            await rememberFood({ name: baseName, per100: entry.per100, unit: entry.unit ?? 'g', barcode: code });
+          }
+          if (isRecipeMode) {
+            if (entry.per100 && entry.amount) {
+              const baseName = entry.name.replace(/ \([\d.,]+ (g|ml)\)$/, '');
+              await storage.set(TEMP_SCANNED_INGREDIENT, makeIngredient(baseName, entry.per100, entry.amount));
+            }
+            router.back();
+            return;
+          }
           const newEntry = {
             id: `food_${Date.now()}`,
             name: entry.name,
@@ -1071,13 +1105,13 @@ export default function ScanScreen() {
             fat: entry.fat,
             fiber: entry.fiber,
             timestamp: Date.now(),
-            mealType: mealType,
+            mealType: entry.mealType,
           };
-          
-          const entries = (await storage.get(STORAGE_KEYS.FOOD_ENTRIES, [])) || [];
+
+          const entries = (await storage.get<any[]>(STORAGE_KEYS.FOOD_ENTRIES, [])) || [];
           await storage.set(STORAGE_KEYS.FOOD_ENTRIES, [...entries, newEntry]);
-          
-          await feedback.success('Food added to today\'s meals');
+
+          await feedback.success();
           router.back();
         }}
       />

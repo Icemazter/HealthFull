@@ -1,617 +1,222 @@
-import { Palette } from '@/constants/theme';
-import { calculateMealPrepNutrition, portionRecipe, Recipe } from '@/utils/recipes';
-import React, { useMemo, useState } from 'react';
+import { feedback } from '@/utils/feedback';
+import { defaultMealForNow, MEAL_TYPES, MealType } from '@/utils/meals';
 import {
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
-} from 'react-native';
+  calculateMealPrepNutrition,
+  gramsPerServing,
+  Nutrients,
+  nutritionForGrams,
+  nutritionForServings,
+  Recipe,
+  recipeServings,
+  recipeYieldGrams,
+  roundNutrients,
+} from '@/utils/recipes';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fmt, recipeColors } from './theme';
 
-interface RecipeLoggerProps {
-  visible: boolean;
-  recipe: Recipe;
-  onLog: (logData: {
-    name: string;
-    calories: number;
-    protein: number;
-    carbs: number;
-    fat: number;
-    fiber: number;
-    mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
-  }) => void;
-  onCancel: () => void;
+export interface RecipeLogData extends Nutrients {
+  name: string;
+  mealType: MealType;
 }
 
-export const RecipeLogger = React.memo(function RecipeLogger({
-  visible,
-  recipe,
-  onLog,
-  onCancel,
-}: RecipeLoggerProps) {
+interface Props {
+  visible: boolean;
+  recipe: Recipe;
+  isDark?: boolean;
+  onLog: (data: RecipeLogData) => void;
+  onCancel: () => void;
+  onEdit?: () => void;
+}
+
+type Mode = 'servings' | 'grams' | 'box';
+
+const parse = (s: string) => {
+  const n = parseFloat(String(s).replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export function RecipeLogger({ visible, recipe, isDark = false, onLog, onCancel, onEdit }: Props) {
+  const c = recipeColors(isDark);
   const insets = useSafeAreaInsets();
-  const hasMealpreps = (recipe.mealpreps?.length ?? 0) > 0;
-
-  // Logging mode: 'box' if mealpreps exist, 'portion' otherwise
-  const [mode, setMode] = useState<'box' | 'portion'>(hasMealpreps ? 'box' : 'portion');
-  const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
-  const [portionSize, setPortionSize] = useState(
-    Math.round(recipe.totalWeightInGrams / 2).toString()
-  );
+  const boxes = recipe.mealpreps ?? [];
+  const [mode, setMode] = useState<Mode>('servings');
   const [servings, setServings] = useState('1');
-  const [mealType, setMealType] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Lunch');
+  const [grams, setGrams] = useState('');
+  const [boxId, setBoxId] = useState<string | null>(null);
+  const [meal, setMeal] = useState<MealType>(defaultMealForNow());
 
-  const selectedBox = useMemo(
-    () => recipe.mealpreps?.find((mp) => mp.id === selectedBoxId) ?? null,
-    [recipe.mealpreps, selectedBoxId]
-  );
+  useEffect(() => {
+    if (!visible) return;
+    setMode(boxes.length ? 'box' : 'servings');
+    setServings('1');
+    setGrams(fmt(gramsPerServing(recipe)));
+    setBoxId(boxes[0]?.id ?? null);
+    setMeal(defaultMealForNow());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, recipe.id]);
 
-  const boxNutrition = useMemo(
-    () => (selectedBox ? calculateMealPrepNutrition(selectedBox) : null),
-    [selectedBox]
-  );
+  const box = boxes.find((b) => b.id === boxId) ?? null;
+  const amount = mode === 'servings' ? parse(servings) : parse(grams);
 
-  // Portion-mode nutrition (existing logic)
-  const defaultPortion = Math.round(recipe.totalWeightInGrams / 2);
-  const parsedPortion = parseFloat(portionSize);
-  const actualPortion = isNaN(parsedPortion) || parsedPortion <= 0 ? defaultPortion : parsedPortion;
-  const portioned = portionRecipe(recipe, actualPortion);
-  const numServings = parseFloat(servings) || 1;
-  const portionNutrition = {
-    calories: portioned.calories * numServings,
-    protein: portioned.protein * numServings,
-    carbs: portioned.carbs * numServings,
-    fat: portioned.fat * numServings,
-    fiber: portioned.fiber * numServings,
-  };
+  const nutrition: Nutrients | null = useMemo(() => {
+    if (mode === 'box') return box ? calculateMealPrepNutrition(box) : null;
+    if (!(amount > 0)) return null;
+    return mode === 'servings' ? nutritionForServings(recipe, amount) : nutritionForGrams(recipe, amount);
+  }, [mode, box, amount, recipe]);
 
-  // The active nutrition to display
-  const displayNutrition = mode === 'box' && boxNutrition
-    ? boxNutrition
-    : portionNutrition;
+  const label =
+    mode === 'box'
+      ? box?.label ?? ''
+      : mode === 'servings'
+      ? `${fmt(amount, 2)} serving${amount === 1 ? '' : 's'}`
+      : `${fmt(amount)} g`;
 
-  const handleLog = () => {
-    if (mode === 'box') {
-      if (!selectedBox || !boxNutrition) {
-        alert('Please select a mealprep box');
-        return;
-      }
-
-      onLog({
-        name: `${recipe.name} (${selectedBox.label})`,
-        calories: Math.round(boxNutrition.calories),
-        protein: Math.round(boxNutrition.protein * 10) / 10,
-        carbs: Math.round(boxNutrition.carbs * 10) / 10,
-        fat: Math.round(boxNutrition.fat * 10) / 10,
-        fiber: Math.round(boxNutrition.fiber * 10) / 10,
-        mealType: mealType,
-      });
-    } else {
-      const portion = parseFloat(portionSize);
-      const srvs = parseFloat(servings) || 1;
-      
-      if (isNaN(portion) || portion <= 0) {
-        alert('Please enter a valid portion size (greater than 0g)');
-        return;
-      }
-      
-      if (portion > recipe.totalWeightInGrams) {
-        alert(`Portion size cannot exceed total recipe weight (${recipe.totalWeightInGrams}g)`);
-        return;
-      }
-      
-      if (isNaN(srvs) || srvs <= 0) {
-        alert('Please enter a valid number of servings (greater than 0)');
-        return;
-      }
-
-      const totalNutrition = portionRecipe(recipe, portion);
-      const multiplied = {
-        calories: totalNutrition.calories * srvs,
-        protein: totalNutrition.protein * srvs,
-        carbs: totalNutrition.carbs * srvs,
-        fat: totalNutrition.fat * srvs,
-        fiber: totalNutrition.fiber * srvs,
-      };
-
-      onLog({
-        name: `${recipe.name} (${Math.round(portion)}g${srvs > 1 ? ` × ${srvs}` : ''})`,
-        calories: Math.round(multiplied.calories),
-        protein: Math.round(multiplied.protein * 10) / 10,
-        carbs: Math.round(multiplied.carbs * 10) / 10,
-        fat: Math.round(multiplied.fat * 10) / 10,
-        fiber: Math.round(multiplied.fiber * 10) / 10,
-        mealType: mealType,
-      });
+  const log = () => {
+    if (!nutrition) {
+      return feedback.alert('Check the amount', mode === 'box' ? 'Pick a box.' : 'Enter an amount above 0.');
     }
+    if (mode === 'grams' && amount > recipeYieldGrams(recipe) * 1.05) {
+      return feedback.alert('That\'s more than the whole dish', `The recipe makes ${fmt(recipeYieldGrams(recipe))} g.`);
+    }
+    onLog({ name: `${recipe.name} (${label})`, ...roundNutrients(nutrition), mealType: meal });
   };
+
+  const input = [styles.input, { backgroundColor: c.inputBg, color: c.text, borderColor: c.border }];
+  const chip = (active: boolean) => [styles.chip, { backgroundColor: active ? c.chipActive : c.chip }];
+  const chipText = (active: boolean) => [styles.chipText, { color: active ? '#fff' : c.text }];
+  const modes: Mode[] = boxes.length ? ['servings', 'grams', 'box'] : ['servings', 'grams'];
+  const modeLabel: Record<Mode, string> = { servings: 'Servings', grams: 'Weighed (g)', box: 'Meal-prep box' };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false}>
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
-          <Pressable onPress={onCancel} hitSlop={10}>
-            <Text style={styles.cancelButton}>✕</Text>
+    <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
+      <View style={[styles.container, { backgroundColor: c.bg, paddingTop: insets.top }]}>
+        <View style={[styles.header, { borderColor: c.border, backgroundColor: c.card }]}>
+          <Pressable onPress={onCancel} hitSlop={12}>
+            <Text style={[styles.headerBtn, { color: c.sub }]}>Cancel</Text>
           </Pressable>
-          <Text style={styles.headerTitle}>Log Recipe</Text>
-          <Pressable style={styles.logButton} onPress={handleLog} hitSlop={10}>
-            <Text style={styles.logButtonText}>Add</Text>
-          </Pressable>
+          <Text style={[styles.headerTitle, { color: c.text }]} numberOfLines={1}>Log {recipe.name}</Text>
+          {onEdit ? (
+            <Pressable onPress={onEdit} hitSlop={12}>
+              <Text style={[styles.headerBtn, { color: c.primary, textAlign: 'right' }]}>Edit</Text>
+            </Pressable>
+          ) : (
+            <View style={{ minWidth: 60 }} />
+          )}
         </View>
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={styles.section}>
-            <Text style={styles.recipeName}>{recipe.name}</Text>
-            <Text style={styles.recipeNote}>
-              Total: {recipe.totalWeightInGrams}g
-              {hasMealpreps ? ` · ${recipe.mealpreps!.length} boxes` : ''}
-            </Text>
+        <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+          <View style={[styles.segment, { backgroundColor: c.chip }]}>
+            {modes.map((m) => (
+              <Pressable key={m} style={[styles.segBtn, mode === m && { backgroundColor: c.card }]} onPress={() => setMode(m)}>
+                <Text style={[styles.segText, { color: mode === m ? c.text : c.sub }]}>{modeLabel[m]}</Text>
+              </Pressable>
+            ))}
           </View>
 
-          {/* Mode toggle: only show if recipe has mealpreps */}
-          {hasMealpreps && (
-            <View style={styles.section}>
-              <View style={styles.modeToggleRow}>
-                <Pressable
-                  style={[styles.modeButton, mode === 'box' && styles.modeButtonActive]}
-                  onPress={() => setMode('box')}>
-                  <Text style={[styles.modeButtonText, mode === 'box' && styles.modeButtonTextActive]}>
-                    Mealprep Box
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.modeButton, mode === 'portion' && styles.modeButtonActive]}
-                  onPress={() => setMode('portion')}>
-                  <Text style={[styles.modeButtonText, mode === 'portion' && styles.modeButtonTextActive]}>
-                    Custom Portion
-                  </Text>
-                </Pressable>
+          {mode === 'servings' && (
+            <>
+              <Text style={[styles.hint, { color: c.sub }]}>
+                Recipe makes {fmt(recipeServings(recipe), 1)} serving{recipeServings(recipe) === 1 ? '' : 's'}
+                {recipeYieldGrams(recipe) ? ` (≈ ${fmt(gramsPerServing(recipe))} g each)` : ''}.
+              </Text>
+              <TextInput style={[input, styles.big]} value={servings} onChangeText={setServings} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Servings" />
+              <View style={styles.chips}>
+                {[0.5, 1, 1.5, 2].map((v) => (
+                  <Pressable key={v} style={chip(parse(servings) === v)} onPress={() => setServings(String(v))}>
+                    <Text style={chipText(parse(servings) === v)}>{v === 0.5 ? '½' : v === 1.5 ? '1½' : v}</Text>
+                  </Pressable>
+                ))}
               </View>
-            </View>
+            </>
           )}
 
-          {/* Box selection mode */}
-          {mode === 'box' && hasMealpreps && (
-            <View style={styles.section}>
-              <Text style={styles.label}>Select a Box</Text>
-              {recipe.mealpreps!.map((mp) => {
-                const mpNutrition = calculateMealPrepNutrition(mp);
-                const isSelected = selectedBoxId === mp.id;
+          {mode === 'grams' && (
+            <>
+              <Text style={[styles.hint, { color: c.sub }]}>
+                Weigh your plate of the finished dish.{' '}
+                {recipe.cookedWeightInGrams
+                  ? `Whole dish: ${fmt(recipe.cookedWeightInGrams)} g cooked.`
+                  : `No cooked weight saved, so the raw total (${fmt(recipeYieldGrams(recipe))} g) is used — add it in Edit for accuracy.`}
+              </Text>
+              <View style={styles.gramsRow}>
+                <TextInput style={[input, styles.big, { flex: 1 }]} value={grams} onChangeText={setGrams} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Grams" />
+                <Text style={[styles.unit, { color: c.sub }]}>g</Text>
+              </View>
+            </>
+          )}
 
+          {mode === 'box' && (
+            <View style={styles.chips}>
+              {boxes.map((b) => {
+                const n = calculateMealPrepNutrition(b);
                 return (
-                  <Pressable
-                    key={mp.id}
-                    style={[styles.boxOption, isSelected && styles.boxOptionSelected]}
-                    onPress={() => setSelectedBoxId(mp.id)}>
-                    <View style={styles.boxOptionLeft}>
-                      <View style={[styles.boxRadio, isSelected && styles.boxRadioSelected]}>
-                        {isSelected && <View style={styles.boxRadioDot} />}
-                      </View>
-                      <View>
-                        <Text style={[styles.boxOptionLabel, isSelected && styles.boxOptionLabelSelected]}>
-                          {mp.label}
-                        </Text>
-                        <Text style={styles.boxOptionWeight}>
-                          {Math.round(mp.totalWeightInGrams)}g
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.boxOptionRight}>
-                      <Text style={[styles.boxOptionCals, isSelected && styles.boxOptionCalsSelected]}>
-                        {Math.round(mpNutrition.calories)} kcal
-                      </Text>
-                      <Text style={styles.boxOptionMacros}>
-                        P:{mpNutrition.protein.toFixed(0)}g C:{mpNutrition.carbs.toFixed(0)}g F:{mpNutrition.fat.toFixed(0)}g
-                      </Text>
-                    </View>
+                  <Pressable key={b.id} style={[chip(b.id === boxId), styles.boxChip]} onPress={() => setBoxId(b.id)}>
+                    <Text style={chipText(b.id === boxId)}>{b.label}</Text>
+                    <Text style={[chipText(b.id === boxId), styles.boxSub]}>{fmt(n.calories)} kcal · {fmt(b.totalWeightInGrams)} g</Text>
                   </Pressable>
                 );
               })}
             </View>
           )}
 
-          {/* Portion mode (existing) */}
-          {mode === 'portion' && (
-            <>
-              <View style={styles.section}>
-                <Text style={styles.label}>Portion Size (grams)</Text>
-                <View style={styles.portionInputContainer}>
-                  <TextInput
-                    style={styles.portionInput}
-                    value={portionSize}
-                    onChangeText={setPortionSize}
-                    placeholder="e.g., 500"
-                    keyboardType="decimal-pad"
-                    placeholderTextColor={Palette.gray}
-                  />
-                  <Text style={styles.portionMax}>
-                    of {recipe.totalWeightInGrams}g
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.label}>Number of Servings</Text>
-                <View style={styles.portionInputContainer}>
-                  <TextInput
-                    style={styles.portionInput}
-                    value={servings}
-                    onChangeText={setServings}
-                    placeholder="1"
-                    keyboardType="decimal-pad"
-                    placeholderTextColor={Palette.gray}
-                  />
-                  <Text style={styles.portionMax}>
-                    × this portion
-                  </Text>
-                </View>
-              </View>
-            </>
-          )}
-
-          <View style={styles.section}>
-            <Text style={styles.label}>Meal Type</Text>
-            <View style={styles.mealTypeRow}>
-              {(['Breakfast', 'Lunch', 'Dinner', 'Snack'] as const).map((meal) => (
-                <Pressable
-                  key={meal}
-                  style={[styles.mealTypeButton, mealType === meal && styles.mealTypeButtonActive]}
-                  onPress={() => setMealType(meal)}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.mealTypeButtonText, mealType === meal && styles.mealTypeButtonTextActive]}>
-                    {meal}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+          <Text style={[styles.section, { color: c.text }]}>Meal</Text>
+          <View style={styles.chips}>
+            {MEAL_TYPES.map((m) => (
+              <Pressable key={m} style={chip(meal === m)} onPress={() => setMeal(m)}>
+                <Text style={chipText(meal === m)}>{m}</Text>
+              </Pressable>
+            ))}
           </View>
 
-          <View style={styles.nutritionSection}>
-            <Text style={styles.sectionTitle}>
-              {mode === 'box' && selectedBox
-                ? `${selectedBox.label} Nutrition`
-                : 'Scaled Nutrition'}
-            </Text>
-            <View style={styles.nutritionGrid}>
-              <View style={styles.nutriItem}>
-                <Text style={styles.nutriLabel}>Calories</Text>
-                <Text style={styles.nutriValue}>
-                  {Math.round(displayNutrition.calories)}
-                </Text>
-              </View>
-              <View style={styles.nutriItem}>
-                <Text style={styles.nutriLabel}>Protein</Text>
-                <Text style={styles.nutriValue}>
-                  {Math.round(displayNutrition.protein * 10) / 10}g
-                </Text>
-              </View>
-              <View style={styles.nutriItem}>
-                <Text style={styles.nutriLabel}>Carbs</Text>
-                <Text style={styles.nutriValue}>
-                  {Math.round(displayNutrition.carbs * 10) / 10}g
-                </Text>
-              </View>
-              <View style={styles.nutriItem}>
-                <Text style={styles.nutriLabel}>Fat</Text>
-                <Text style={styles.nutriValue}>
-                  {Math.round(displayNutrition.fat * 10) / 10}g
-                </Text>
-              </View>
-              <View style={styles.nutriItem}>
-                <Text style={styles.nutriLabel}>Fiber</Text>
-                <Text style={styles.nutriValue}>
-                  {Math.round(displayNutrition.fiber * 10) / 10}g
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle2}>
-              {mode === 'box' && selectedBox
-                ? `${selectedBox.label} Ingredients (${selectedBox.ingredients.length})`
-                : `Ingredients (${recipe.ingredients.length})`}
-            </Text>
-            {mode === 'box' && selectedBox ? (
-              selectedBox.ingredients.map((ing) => (
-                <View key={ing.ingredientId} style={styles.ingredientItem}>
-                  <View style={styles.ingredientDetails}>
-                    <Text style={styles.ingredientName}>{ing.name}</Text>
-                    <Text style={styles.ingredientWeight}>{ing.weightInGrams}g</Text>
-                  </View>
-                  <Text style={styles.ingredientCals}>
-                    {Math.round(ing.calories)} kcal
-                  </Text>
-                </View>
-              ))
-            ) : (
-              recipe.ingredients.map((ing) => (
-                <View key={ing.id} style={styles.ingredientItem}>
-                  <View style={styles.ingredientDetails}>
-                    <Text style={styles.ingredientName}>{ing.name}</Text>
-                    <Text style={styles.ingredientWeight}>{ing.weightInGrams}g</Text>
-                  </View>
-                  <Text style={styles.ingredientCals}>
-                    {Math.round(ing.calories)} kcal
-                  </Text>
-                </View>
-              ))
+          <View style={[styles.preview, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Text style={[styles.previewKcal, { color: c.text }]}>{nutrition ? fmt(nutrition.calories) : '–'} kcal</Text>
+            {nutrition && (
+              <Text style={{ color: c.sub }}>
+                Protein {fmt(nutrition.protein, 1)} g · Carbs {fmt(nutrition.carbs, 1)} g · Fat {fmt(nutrition.fat, 1)} g · Fiber {fmt(nutrition.fiber, 1)} g
+              </Text>
             )}
           </View>
+
+          <Pressable style={[styles.logBtn, { backgroundColor: c.primary, opacity: nutrition ? 1 : 0.5 }]} onPress={log} accessibilityRole="button">
+            <Text style={styles.logText}>{nutrition ? `Log ${label} · ${fmt(nutrition.calories)} kcal` : 'Log'}</Text>
+          </Pressable>
         </ScrollView>
       </View>
     </Modal>
   );
-});
+}
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    paddingTop: 12,
-  },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Palette.lightGray2,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: Palette.darkGray,
-  },
-  cancelButton: {
-    fontSize: 24,
-    color: Palette.gray,
-  },
-  logButton: {
-    backgroundColor: Palette.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 6,
-  },
-  logButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  recipeName: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Palette.darkGray,
-    marginBottom: 4,
-  },
-  recipeNote: {
-    fontSize: 12,
-    color: Palette.gray,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Palette.darkGray,
-    marginBottom: 8,
-  },
-  portionInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 4,
-    flexWrap: 'nowrap',
-  },
-  portionInput: {
-    flex: 1,
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: Palette.darkGray,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-  },
-  portionMax: {
-    fontSize: 12,
-    color: Palette.gray,
-    minWidth: 56,
-    textAlign: 'right',
-    marginLeft: 8,
-    flexShrink: 0,
-  },
-  nutritionSection: {
-    backgroundColor: Palette.primary,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
-    marginBottom: 12,
-  },
-  sectionTitle2: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Palette.darkGray,
-    marginBottom: 12,
-  },
-  nutritionGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  nutriItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  nutriLabel: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.8)',
-    marginBottom: 4,
-  },
-  nutriValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  ingredientItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Palette.lightGray2,
-  },
-  ingredientDetails: {
-    flex: 1,
-  },
-  ingredientName: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: Palette.darkGray,
-  },
-  ingredientWeight: {
-    fontSize: 12,
-    color: Palette.gray,
-    marginTop: 2,
-  },
-  ingredientCals: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Palette.darkGray,
-  },
-  mealTypeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  mealTypeButton: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  mealTypeButtonActive: {
-    backgroundColor: Palette.primary,
-  },
-  mealTypeButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Palette.darkGray,
-  },
-  mealTypeButtonTextActive: {
-    color: '#fff',
-  },
-  modeToggleRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  modeButton: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  modeButtonActive: {
-    backgroundColor: '#f0f7ff',
-    borderColor: Palette.primary,
-  },
-  modeButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Palette.gray,
-  },
-  modeButtonTextActive: {
-    color: Palette.primary,
-  },
-  boxOption: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: Palette.lightGray2,
-    borderRadius: 10,
-    paddingHorizontal: 14,
     paddingVertical: 14,
-    marginBottom: 8,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  boxOptionSelected: {
-    borderColor: Palette.primary,
-    backgroundColor: '#f0f7ff',
-  },
-  boxOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  boxRadio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: Palette.gray,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxRadioSelected: {
-    borderColor: Palette.primary,
-  },
-  boxRadioDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: Palette.primary,
-  },
-  boxOptionLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Palette.darkGray,
-  },
-  boxOptionLabelSelected: {
-    color: Palette.primary,
-  },
-  boxOptionWeight: {
-    fontSize: 12,
-    color: Palette.gray,
-    marginTop: 2,
-  },
-  boxOptionRight: {
-    alignItems: 'flex-end',
-  },
-  boxOptionCals: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Palette.darkGray,
-  },
-  boxOptionCalsSelected: {
-    color: Palette.primary,
-  },
-  boxOptionMacros: {
-    fontSize: 11,
-    color: Palette.gray,
-    marginTop: 2,
-  },
+  headerBtn: { fontSize: 17, minWidth: 60 },
+  headerTitle: { fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },
+  body: { padding: 16, gap: 10 },
+  segment: { flexDirection: 'row', borderRadius: 12, padding: 3 },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  segText: { fontSize: 14, fontWeight: '700' },
+  hint: { fontSize: 14, lineHeight: 20, marginTop: 6 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
+  big: { fontSize: 28, fontWeight: '700' },
+  gramsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  unit: { fontSize: 20, fontWeight: '600' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { paddingVertical: 9, paddingHorizontal: 16, borderRadius: 20 },
+  chipText: { fontSize: 15, fontWeight: '600' },
+  boxChip: { borderRadius: 12, paddingVertical: 10 },
+  boxSub: { fontSize: 12, fontWeight: '500', marginTop: 2 },
+  section: { fontSize: 16, fontWeight: '800', marginTop: 12 },
+  preview: { marginTop: 12, padding: 16, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, gap: 4 },
+  previewKcal: { fontSize: 28, fontWeight: '800' },
+  logBtn: { marginTop: 8, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
+  logText: { color: '#fff', fontSize: 17, fontWeight: '700' },
 });

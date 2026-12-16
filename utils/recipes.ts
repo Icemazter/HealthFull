@@ -4,15 +4,30 @@
  * and scale portions for meal prep containers
  */
 
+import { BASIC_INGREDIENTS } from '@/constants/basic-ingredients';
+
+export interface Nutrients {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+export const ZERO_NUTRIENTS: Nutrients = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+
 export interface RecipeIngredient {
   id: string;
   name: string;
+  /** Totals for weightInGrams (kept for compatibility; derived from per100) */
   calories: number;
   protein: number;
   carbs: number;
   fat: number;
   fiber: number;
   weightInGrams: number; // weight of this ingredient in the recipe
+  /** Nutrition per 100 g (source of truth when present) */
+  per100?: Nutrients;
 }
 
 export interface MealPrepIngredient {
@@ -40,6 +55,14 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
   totalWeightInGrams: number; // total weight of the complete recipe
   mealpreps?: MealPrep[];
+  /** How many servings the recipe makes (default 1) */
+  servings?: number;
+  /**
+   * Weight of the finished dish. Cooking changes weight (water evaporates,
+   * rice/pasta absorb water), so portions weighed from the pot should use
+   * this rather than the sum of raw ingredients.
+   */
+  cookedWeightInGrams?: number;
   createdAt: number;
   lastModified: number;
 }
@@ -263,4 +286,126 @@ export function adjustMealPrepIngredientWeight(
     ingredients: updatedIngredients,
     totalWeightInGrams: parseFloat(totalWeight.toFixed(1)),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Per-100g model helpers
+// ---------------------------------------------------------------------------
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export const scaleNutrients = (n: Nutrients, factor: number): Nutrients => ({
+  calories: n.calories * factor,
+  protein: n.protein * factor,
+  carbs: n.carbs * factor,
+  fat: n.fat * factor,
+  fiber: n.fiber * factor,
+});
+
+export const addNutrients = (a: Nutrients, b: Nutrients): Nutrients => ({
+  calories: a.calories + b.calories,
+  protein: a.protein + b.protein,
+  carbs: a.carbs + b.carbs,
+  fat: a.fat + b.fat,
+  fiber: a.fiber + b.fiber,
+});
+
+const pickNutrients = (x: Partial<Nutrients>): Nutrients => ({
+  calories: Number(x.calories) || 0,
+  protein: Number(x.protein) || 0,
+  carbs: Number(x.carbs) || 0,
+  fat: Number(x.fat) || 0,
+  fiber: Number(x.fiber) || 0,
+});
+
+/** Nutrition per 100 g for an ingredient (derived for legacy data). */
+export function ingredientPer100(ing: RecipeIngredient): Nutrients {
+  if (ing.per100) return pickNutrients(ing.per100);
+  const w = Number(ing.weightInGrams) || 0;
+  return w > 0 ? scaleNutrients(pickNutrients(ing), 100 / w) : { ...ZERO_NUTRIENTS };
+}
+
+let idCounter = 0;
+export const newId = (prefix: string) => `${prefix}_${Date.now()}_${(idCounter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function makeIngredient(name: string, per100: Nutrients, grams: number): RecipeIngredient {
+  const p = pickNutrients(per100);
+  const totals = scaleNutrients(p, grams / 100);
+  return { id: newId('ing'), name: name.trim() || 'Ingredient', ...totals, weightInGrams: grams, per100: p };
+}
+
+/** Change an ingredient's amount; nutrition follows from per-100g values. */
+export function setIngredientGrams(ing: RecipeIngredient, grams: number): RecipeIngredient {
+  const per100 = ingredientPer100(ing);
+  const g = Math.max(0, Number(grams) || 0);
+  return { ...ing, ...scaleNutrients(per100, g / 100), weightInGrams: g, per100 };
+}
+
+export const rawWeight = (recipe: Recipe) => recipe.ingredients.reduce((s, i) => s + (Number(i.weightInGrams) || 0), 0);
+
+/** Weight of the finished dish: cooked weight if entered, else raw total. */
+export const recipeYieldGrams = (recipe: Recipe) =>
+  recipe.cookedWeightInGrams && recipe.cookedWeightInGrams > 0 ? recipe.cookedWeightInGrams : rawWeight(recipe);
+
+export const recipeServings = (recipe: Recipe) => (recipe.servings && recipe.servings > 0 ? recipe.servings : 1);
+
+export const recipeTotals = (recipe: Recipe): Nutrients =>
+  recipe.ingredients.reduce((sum, i) => addNutrients(sum, pickNutrients(i)), { ...ZERO_NUTRIENTS });
+
+export const nutritionPerServing = (recipe: Recipe): Nutrients =>
+  scaleNutrients(recipeTotals(recipe), 1 / recipeServings(recipe));
+
+/** Nutrition for a weighed portion of the finished dish. */
+export function nutritionForGrams(recipe: Recipe, grams: number): Nutrients {
+  const y = recipeYieldGrams(recipe);
+  if (!(y > 0) || !(grams > 0)) return { ...ZERO_NUTRIENTS };
+  return scaleNutrients(recipeTotals(recipe), grams / y);
+}
+
+export const nutritionForServings = (recipe: Recipe, servings: number): Nutrients =>
+  scaleNutrients(recipeTotals(recipe), (Number(servings) || 0) / recipeServings(recipe));
+
+export const nutritionPer100Cooked = (recipe: Recipe): Nutrients => nutritionForGrams(recipe, 100);
+
+export const gramsPerServing = (recipe: Recipe) => recipeYieldGrams(recipe) / recipeServings(recipe);
+
+export const roundNutrients = (n: Nutrients): Nutrients => ({
+  calories: Math.round(n.calories),
+  protein: round1(n.protein),
+  carbs: round1(n.carbs),
+  fat: round1(n.fat),
+  fiber: round1(n.fiber),
+});
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+
+/**
+ * Bring a stored recipe up to the current model:
+ * - every ingredient gets per100 values
+ * - repairs ingredients added from the old "Basics" list, which stored the
+ *   per-100g values as if they were the totals for the default weight
+ *   (e.g. 14 g olive oil counted as 884 kcal)
+ * - totalWeightInGrams is the raw sum
+ */
+export function normalizeRecipe(recipe: Recipe): Recipe {
+  let changed = false;
+  const ingredients = (recipe.ingredients ?? []).map((ing) => {
+    if (ing.per100) return ing;
+    changed = true;
+    const basic = BASIC_INGREDIENTS.find((b) => b.name === ing.name);
+    if (
+      basic &&
+      Number(ing.weightInGrams) !== 100 &&
+      near(ing.calories, basic.calories) &&
+      near(ing.protein, basic.protein) &&
+      near(ing.fat, basic.fat)
+    ) {
+      return { ...makeIngredient(basic.name, basic, Number(ing.weightInGrams) || basic.defaultWeight), id: ing.id };
+    }
+    return setIngredientGrams(ing, Number(ing.weightInGrams) || 0);
+  });
+  const next = { ...recipe, ingredients };
+  const total = rawWeight(next);
+  if (!changed && near(total, recipe.totalWeightInGrams)) return recipe;
+  return { ...next, totalWeightInGrams: total };
 }

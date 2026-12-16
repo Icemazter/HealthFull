@@ -2,7 +2,8 @@ import { MacroSuggestion } from '@/components/ai/MacroSuggestion';
 import { NaturalLanguageLogger } from '@/components/ai/NaturalLanguageLogger';
 import { PhotoAnalyzer } from '@/components/ai/PhotoAnalyzer';
 import { GroceryList } from '@/components/nutrition/GroceryList';
-import { IngredientSelector, RecipeBuilder, RecipeLogger, RecipesList } from '@/components/recipes';
+import { RecipeEditor, RecipeLogger, RecipesList } from '@/components/recipes';
+import type { RecipeLogData } from '@/components/recipes/RecipeLogger';
 import { ManualEntryModal } from '@/components/scan/ManualEntryModal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -15,13 +16,14 @@ import { LAST_BACKUP_KEY } from '@/utils/backup';
 import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
-import { addIngredientToRecipe, Recipe, RecipeIngredient } from '@/utils/recipes';
+import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIngredientGrams } from '@/utils/recipes';
+import { TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { ParsedFoodEntry } from '@/utils/openai';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -36,16 +38,11 @@ const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
 export default function HomeScreen() {
   const { isDark, toggleTheme } = useAppTheme();
   const foodManager = useFoodManager();
-  const { recipes, addRecipe, deleteRecipe, updateRecipe, loadRecipes } = useRecipes();
+  const { recipes, saveRecipe, deleteRecipe } = useRecipes();
   const [goals, setGoals] = usePersistedState(STORAGE_KEYS.MACRO_GOALS, { calories: 2000, protein: 150, carbs: 200, fat: 65, fiber: 30 });
   const [diabetesMode] = usePersistedState(STORAGE_KEYS.DIABETES_MODE, false);
   const [lastBackupAt] = usePersistedState<number | null>(LAST_BACKUP_KEY, null);
   const [focusedMacro, setFocusedMacro] = useState<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber'>('calories');
-  const [showRecipeBuilder, setShowRecipeBuilder] = useState(false);
-  const [currentRecipe, setCurrentRecipe] = useState<Recipe | null>(null);
-  const [showIngredientSelector, setShowIngredientSelector] = useState(false);
-  const [showRecipeLogger, setShowRecipeLogger] = useState(false);
-  const [selectedRecipeForLogging, setSelectedRecipeForLogging] = useState<Recipe | null>(null);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [showEditEntry, setShowEditEntry] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FoodEntry | null>(null);
@@ -157,121 +154,70 @@ export default function HomeScreen() {
     }
   }, [foodManager]);
 
-  const handleCreateRecipe = useCallback(async () => {
-    const createAndOpen = async (name: string) => {
-      const recipe = await addRecipe(name);
-      setCurrentRecipe(recipe);
-      setShowRecipeBuilder(true);
-    };
+  // ---- Recipes ----------------------------------------------------------
+  type EditorState = { recipe: Recipe; isNew: boolean; openPicker?: boolean };
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [loggingRecipe, setLoggingRecipe] = useState<Recipe | null>(null);
+  const editorRef = useRef<EditorState | null>(null);
+  editorRef.current = editor;
 
-    if (Platform.OS === 'ios') {
-      Alert.prompt(
-        'Recipe Name',
-        'Enter a name for your recipe',
-        async (name: string) => {
-          const trimmed = (name ?? '').trim();
-          await createAndOpen(trimmed || 'New Recipe');
-        }
-      );
-      return;
-    }
+  const handleCreateRecipe = useCallback(() => {
+    setEditor({ recipe: createNewRecipe(''), isNew: true });
+    setShowEditor(true);
+  }, []);
 
-    const fallbackName = `Recipe ${new Date().toLocaleDateString()}`;
-    await createAndOpen(fallbackName);
-  }, [addRecipe]);
+  const handleEditRecipe = useCallback((recipe: Recipe) => {
+    setLoggingRecipe(null);
+    setEditor({ recipe, isNew: false });
+    setShowEditor(true);
+  }, []);
 
-  const handleSelectRecipe = useCallback((recipe: Recipe) => {
-    setCurrentRecipe(recipe);
-    setShowRecipeBuilder(true);
+  const closeEditor = useCallback(() => {
+    setShowEditor(false);
+    setEditor(null);
   }, []);
 
   const handleSaveRecipe = useCallback(
     async (recipe: Recipe) => {
-      try {
-        await updateRecipe(recipe);
-        await feedback.success(`Recipe "${recipe.name}" saved!`);
-        setShowRecipeBuilder(false);
-        setCurrentRecipe(null);
-      } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-        await feedback.error(`Failed to save recipe: ${errorMsg}`, 'Save Error');
-      }
+      await saveRecipe(recipe);
+      closeEditor();
+      feedback.selection();
     },
-    [updateRecipe]
-  );
-
-  const handleRecipeDraftChange = useCallback(
-    async (updatedRecipe: Recipe) => {
-      setCurrentRecipe(updatedRecipe);
-      await updateRecipe(updatedRecipe);
-    },
-    [updateRecipe]
-  );
-
-  const handleAddIngredient = useCallback(
-    async (ingredient: RecipeIngredient) => {
-      try {
-        // Haptic feedback
-        await Haptics.selectionAsync();
-        
-        if (!currentRecipe) {
-          feedback.error('Recipe not loaded');
-          return;
-        }
-        
-        const updated = addIngredientToRecipe(currentRecipe, ingredient);
-        await updateRecipe(updated);
-        setCurrentRecipe(updated);
-        
-        // Show success toast
-        feedback.success(`Added ${ingredient.name}!`);
-      } catch (error) {
-        console.error('Error adding ingredient:', error);
-        feedback.error('Failed to add ingredient');
-      }
-      // Keep selector open for adding more ingredients
-    },
-    [currentRecipe, updateRecipe]
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      const applyScannedIngredient = async () => {
-        const scannedIng = await storage.get<RecipeIngredient | null>('TEMP_SCANNED_INGREDIENT', null);
-        if (!scannedIng) return;
-
-        await storage.set('TEMP_SCANNED_INGREDIENT', null);
-
-        if (!currentRecipe) return;
-
-        const updated = addIngredientToRecipe(currentRecipe, scannedIng);
-        setCurrentRecipe(updated);
-        await updateRecipe(updated);
-        await feedback.success(`Added ${scannedIng.name}!`);
-        
-        // Reopen recipe builder and ingredient selector to return to recipe building context
-        setShowRecipeBuilder(true);
-        setShowIngredientSelector(true);
-      };
-
-      applyScannedIngredient();
-    }, [currentRecipe, updateRecipe])
+    [saveRecipe, closeEditor]
   );
 
   const handleDeleteRecipe = useCallback(
     async (recipeId: string) => {
-      try {
-        await deleteRecipe(recipeId);
-        if (currentRecipe?.id === recipeId) {
-          setCurrentRecipe(null);
-          setShowRecipeBuilder(false);
-        }
-      } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-        await feedback.error(`Failed to delete recipe: ${errorMsg}`, 'Delete Error');
-      }
+      await deleteRecipe(recipeId);
+      closeEditor();
     },
-    [deleteRecipe, currentRecipe]
+    [deleteRecipe, closeEditor]
+  );
+
+  // Scanning an ingredient leaves this screen; keep the draft and reopen after
+  const handleScanIngredient = useCallback((draft: Recipe) => {
+    setEditor((e) => (e ? { ...e, recipe: draft, openPicker: false } : e));
+    setShowEditor(false);
+    router.push({ pathname: '/scan', params: { mode: 'recipe' } });
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        const scanned = await storage.get<RecipeIngredient | null>(TEMP_SCANNED_INGREDIENT, null);
+        const current = editorRef.current;
+        if (!current) return;
+        if (scanned) {
+          await storage.remove(TEMP_SCANNED_INGREDIENT);
+          const ing = setIngredientGrams(scanned, scanned.weightInGrams);
+          const recipe = addIngredientToRecipe(current.recipe, ing);
+          setEditor({ ...current, recipe: { ...recipe, mealpreps: undefined } });
+        }
+        // Back from the scanner (added or cancelled): reopen the editor
+        setShowEditor(true);
+      })();
+    }, [])
   );
 
   const handleRemoveEntry = useCallback((id: string) => {
@@ -302,29 +248,24 @@ export default function HomeScreen() {
   }, [foodManager]);
 
   const handleLogRecipe = useCallback(
-    async (scaledNutrition: { calories: number; protein: number; carbs: number; fat: number; fiber: number; mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' }) => {
-      if (!selectedRecipeForLogging) return;
-      
-      const recipeName = selectedRecipeForLogging.name;
+    async (data: RecipeLogData) => {
       const entry: FoodEntry = {
         id: `recipe_${Date.now()}`,
-        name: recipeName,
-        calories: scaledNutrition.calories,
-        protein: scaledNutrition.protein,
-        carbs: scaledNutrition.carbs,
-        fat: scaledNutrition.fat,
-        fiber: scaledNutrition.fiber,
+        name: data.name,
+        calories: data.calories,
+        protein: data.protein,
+        carbs: data.carbs,
+        fat: data.fat,
+        fiber: data.fiber,
         timestamp: Date.now(),
-        mealType: scaledNutrition.mealType,
+        mealType: data.mealType,
       };
-      
       await foodManager.addEntry(entry);
-      setShowRecipeLogger(false);
-      setSelectedRecipeForLogging(null);
-      setRefreshKey(k => k + 1); // Trigger refresh to show new entry
-      await feedback.success(`${recipeName} logged!`);
+      setLoggingRecipe(null);
+      setRefreshKey((k) => k + 1);
+      feedback.success();
     },
-    [selectedRecipeForLogging, foodManager]
+    [foodManager]
   );
 
   return (
@@ -447,13 +388,10 @@ export default function HomeScreen() {
       {/* Recipes Section */}
       <RecipesList
         recipes={recipes}
-        onSelectRecipe={handleSelectRecipe}
-        onDeleteRecipe={handleDeleteRecipe}
+        isDark={isDark}
+        onEditRecipe={handleEditRecipe}
+        onLogRecipe={setLoggingRecipe}
         onCreateNew={handleCreateRecipe}
-        onLogRecipe={(recipe) => {
-          setSelectedRecipeForLogging(recipe);
-          setShowRecipeLogger(true);
-        }}
       />
       {recipes.length > 0 && (
         <Pressable
@@ -497,50 +435,7 @@ export default function HomeScreen() {
           ))
         )}
 
-        {currentRecipe && (
-          <>
-            <RecipeBuilder
-              visible={showRecipeBuilder}
-              recipe={currentRecipe}
-              onSave={handleSaveRecipe}
-              onRecipeChange={handleRecipeDraftChange}
-              onCancel={async () => {
-                // Delete recipe if it's empty (no ingredients)
-                if (currentRecipe && currentRecipe.ingredients.length === 0) {
-                  await deleteRecipe(currentRecipe.id);
-                }
-                setShowRecipeBuilder(false);
-                setCurrentRecipe(null);
-              }}
-              onAddIngredientPressed={() => setShowIngredientSelector(true)}
-            />
-            <IngredientSelector
-              visible={showIngredientSelector}
-              onSelect={handleAddIngredient}
-              onCancel={() => setShowIngredientSelector(false)}
-              onScanPressed={() => {
-                setShowIngredientSelector(false);
-                setShowRecipeBuilder(false);
-                router.push({
-                  pathname: '/scan',
-                  params: { mode: 'recipe', recipeId: currentRecipe?.id }
-                });
-              }}
-            />
-          </>
-        )}
 
-        {selectedRecipeForLogging && (
-          <RecipeLogger
-            visible={showRecipeLogger}
-            recipe={selectedRecipeForLogging}
-            onLog={handleLogRecipe}
-            onCancel={() => {
-              setShowRecipeLogger(false);
-              setSelectedRecipeForLogging(null);
-            }}
-          />
-        )}
       </ThemedView>
 
       <ManualEntryModal
@@ -562,7 +457,7 @@ export default function HomeScreen() {
           await foodManager.addEntry(newEntry);
           setShowManualEntry(false);
           setRefreshKey(k => k + 1); // Trigger refresh to show new entry
-          await feedback.success(`${entry.name} added!`);
+          feedback.success();
         }}
       />
       <EditEntryModal
@@ -614,6 +509,30 @@ export default function HomeScreen() {
         }}
         onCancel={() => setShowMacroSuggestion(false)}
       />
+
+      {editor && (
+        <RecipeEditor
+          visible={showEditor}
+          recipe={editor.recipe}
+          isNew={editor.isNew}
+          isDark={isDark}
+          openPicker={editor.openPicker}
+          onSave={handleSaveRecipe}
+          onClose={closeEditor}
+          onDelete={handleDeleteRecipe}
+          onScanIngredient={handleScanIngredient}
+        />
+      )}
+      {loggingRecipe && (
+        <RecipeLogger
+          visible
+          recipe={loggingRecipe}
+          isDark={isDark}
+          onLog={handleLogRecipe}
+          onCancel={() => setLoggingRecipe(null)}
+          onEdit={() => handleEditRecipe(loggingRecipe)}
+        />
+      )}
 
       <GroceryList
         visible={showGroceryList}

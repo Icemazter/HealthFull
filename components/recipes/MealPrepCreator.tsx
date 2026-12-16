@@ -1,3 +1,4 @@
+import { feedback } from '@/utils/feedback';
 import { Palette } from '@/constants/theme';
 import {
     adjustMealPrepIngredientWeight,
@@ -9,7 +10,6 @@ import {
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Alert,
     Modal,
     Platform,
     Pressable,
@@ -58,12 +58,12 @@ export const MealPrepCreator = React.memo(function MealPrepCreator({
 
   const handleGenerate = useCallback(() => {
     if (parsedBoxCount < 1 || parsedBoxCount > 20) {
-      Alert.alert('Invalid', 'Enter between 1 and 20 boxes');
+      feedback.alert('Invalid', 'Enter between 1 and 20 boxes');
       return;
     }
 
     if (recipe.ingredients.length === 0) {
-      Alert.alert('No Ingredients', 'Add ingredients to the recipe first');
+      feedback.alert('No Ingredients', 'Add ingredients to the recipe first');
       return;
     }
 
@@ -99,32 +99,22 @@ export const MealPrepCreator = React.memo(function MealPrepCreator({
 
   const handleDeleteBox = useCallback(
     (boxId: string) => {
-      Alert.alert('Remove Box', 'Remove this mealprep box?', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            if (!isWeb) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            setMealpreps((prev) => {
-              const filtered = prev.filter((mp) => mp.id !== boxId);
-              // Renumber boxes
-              return filtered.map((mp, i) => ({
-                ...mp,
-                boxNumber: i + 1,
-                label: `Box ${i + 1}`,
-              }));
-            });
-          },
-        },
-      ]);
+      feedback.confirm('Remove Box', 'Remove this mealprep box?', () => {
+        if (!isWeb) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setMealpreps((prev) =>
+          prev
+            .filter((mp) => mp.id !== boxId)
+            // Renumber boxes
+            .map((mp, i) => ({ ...mp, boxNumber: i + 1, label: `Box ${i + 1}` })),
+        );
+      });
     },
     []
   );
 
   const handleSave = useCallback(() => {
     if (mealpreps.length === 0) {
-      Alert.alert('No Mealpreps', 'Generate mealprep boxes first');
+      feedback.alert('No Mealpreps', 'Generate mealprep boxes first');
       return;
     }
 
@@ -136,17 +126,10 @@ export const MealPrepCreator = React.memo(function MealPrepCreator({
   }, [mealpreps, onSave]);
 
   const handleClearAll = useCallback(() => {
-    Alert.alert('Clear Mealpreps', 'Remove all mealprep boxes from this recipe?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear All',
-        style: 'destructive',
-        onPress: () => {
-          setMealpreps([]);
-          onSave([]);
-        },
-      },
-    ]);
+    feedback.confirm('Clear Mealpreps', 'Remove all mealprep boxes from this recipe?', () => {
+      setMealpreps([]);
+      onSave([]);
+    });
   }, [onSave]);
 
   // Summary of total allocated vs recipe total
