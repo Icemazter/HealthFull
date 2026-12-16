@@ -1,7 +1,7 @@
 /**
  * AI features (natural-language logging, photo analysis, meal suggestions)
- * with either Google Gemini or OpenAI. Keys are the user's own and stay on
- * the device; requests go straight from the phone to the provider.
+ * with Google Gemini. The key is the user's own and stays on the device;
+ * requests go straight from the phone to Google.
  */
 
 export interface ParsedFoodEntry {
@@ -14,34 +14,8 @@ export interface ParsedFoodEntry {
   mealType?: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 }
 
-export type AiProvider = 'gemini' | 'openai';
-export interface AiCredential {
-  provider: AiProvider;
-  key: string;
-}
-/** A credential, or a bare OpenAI key (older callers) */
-export type AiAuth = AiCredential | string;
-
-export const PROVIDER_NAME: Record<AiProvider, string> = { gemini: 'Gemini', openai: 'OpenAI' };
-
-/** Pick the credential to use from the saved settings. */
-export function activeCredential(settings: {
-  provider?: AiProvider | null;
-  geminiKey?: string | null;
-  openaiKey?: string | null;
-}): AiCredential | null {
-  const gemini = settings.geminiKey?.trim();
-  const openai = settings.openaiKey?.trim();
-  const preferred = settings.provider ?? (gemini ? 'gemini' : 'openai');
-  if (preferred === 'gemini' && gemini) return { provider: 'gemini', key: gemini };
-  if (preferred === 'openai' && openai) return { provider: 'openai', key: openai };
-  if (gemini) return { provider: 'gemini', key: gemini };
-  if (openai) return { provider: 'openai', key: openai };
-  return null;
-}
-
-const toCredential = (auth: AiAuth): AiCredential =>
-  typeof auth === 'string' ? { provider: 'openai', key: auth } : auth;
+/** The user's Gemini API key */
+export type AiAuth = string;
 
 const FOOD_SYSTEM_PROMPT = `You are a precise nutrition expert. When given a description of food consumed, extract each distinct food item and return a JSON array.
 
@@ -84,35 +58,6 @@ Respond ONLY with valid JSON, no markdown.`;
 
 type Part = { text: string } | { image: { mimeType: string; base64: string } };
 
-// ---------------------------------------------------------------- OpenAI ---
-
-async function callOpenAI(key: string, system: string, parts: Part[], vision: boolean): Promise<string> {
-  const content = parts.map((p) =>
-    'text' in p
-      ? { type: 'text', text: p.text }
-      : { type: 'image_url', image_url: { url: `data:${p.image.mimeType};base64,${p.image.base64}`, detail: 'high' } },
-  );
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-    body: JSON.stringify({
-      model: vision ? 'gpt-4o' : 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: parts.length === 1 && 'text' in parts[0] ? parts[0].text : content },
-      ],
-      temperature: 0.2,
-      max_tokens: 1024,
-    }),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error((error as any)?.error?.message ?? `OpenAI error ${response.status}`);
-  }
-  const data = await response.json();
-  return data.choices?.[0]?.message?.content ?? '';
-}
-
 // ---------------------------------------------------------------- Gemini ---
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -140,7 +85,7 @@ export function pickGeminiModel(models: { name: string; supportedGenerationMetho
 async function geminiError(response: Response): Promise<Error> {
   const body = await response.json().catch(() => ({}));
   const msg: string = (body as any)?.error?.message ?? '';
-  if (response.status === 429) return new Error('Gemini free limit reached for now. Try again in a minute.');
+  if (response.status === 429) return new Error('Gemini limit reached for now. Try again in a minute.');
   if (/API key not valid|API_KEY_INVALID/i.test(msg) || response.status === 401 || response.status === 403)
     return new Error('Gemini says this API key is not valid. Check it in Goals → AI Settings.');
   return new Error(msg || `Gemini error ${response.status}`);
@@ -199,9 +144,8 @@ async function callGemini(key: string, system: string, parts: Part[]): Promise<s
 
 // ---------------------------------------------------------------- shared ---
 
-async function ask(auth: AiAuth, system: string, parts: Part[], vision = false): Promise<string> {
-  const c = toCredential(auth);
-  return c.provider === 'gemini' ? callGemini(c.key, system, parts) : callOpenAI(c.key, system, parts, vision);
+async function ask(key: AiAuth, system: string, parts: Part[]): Promise<string> {
+  return callGemini(key.trim(), system, parts);
 }
 
 export function parseJsonResponse<T>(raw: string): T {
@@ -249,7 +193,6 @@ export async function analyzePhotoFood(base64Image: string, mimeType: string, au
     auth,
     PHOTO_SYSTEM_PROMPT,
     [{ image: { mimeType, base64: base64Image } }, { text: 'Identify all food items and their estimated nutritional values.' }],
-    true,
   );
   return cleanEntries(parseJsonResponse(raw));
 }

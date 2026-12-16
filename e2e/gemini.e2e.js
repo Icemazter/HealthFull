@@ -49,18 +49,21 @@ const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('macro_goals', JSON.stringify({ calories: '2200', protein: '160', carbs: '220', fat: '70', fiber: '30' }));
+    // Left over from when OpenAI was an option: must be ignored and removed
+    localStorage.setItem('openai_api_key', JSON.stringify('sk-old'));
+    localStorage.setItem('ai_provider', JSON.stringify('openai'));
   });
   await page.reload({ waitUntil: 'networkidle' });
 
-  // ---- 1. Settings: Gemini is the default; a bad key is explained ---------
+  // ---- 1. Settings: Gemini only; a bad key is explained --------------------
   const card = page.getByLabel('AI settings');
   await card.scrollIntoViewIfNeeded();
   assert.ok(await card.getByText('No key yet: AI features are off').isVisible());
-  assert.strictEqual(await card.getByRole('radio', { name: /Gemini/ }).getAttribute('aria-checked'), 'true');
+  assert.strictEqual(await card.getByText(/OpenAI/).count(), 0, 'no OpenAI option');
   await card.getByLabel('Gemini API key').fill('AIza-wrong');
   await card.getByRole('button', { name: 'Test key' }).click();
   await card.getByText(/Gemini says this API key is not valid/).waitFor();
-  step('Gemini is the default choice; a wrong key gets a plain-words error');
+  step('Gemini only, no OpenAI option; a wrong key gets a plain-words error');
 
   // ---- 2. A good key checks out and is saved on the device only -----------
   await card.getByLabel('Gemini API key').fill(KEY);
@@ -72,6 +75,8 @@ const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
 
   // ---- 3. AI log goes through Gemini ---------------------------------------
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  assert.strictEqual(await storage('openai_api_key'), null, 'old OpenAI key removed from the device');
+  assert.strictEqual(await storage('ai_provider'), null);
   await page.getByLabel('AI log: describe what you ate').click();
   await page.getByPlaceholder(/two scrambled eggs/).fill('two scrambled eggs and sourdough toast with butter');
   await page.getByText('Parse Food 🔍').click();

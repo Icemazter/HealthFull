@@ -20,7 +20,7 @@ import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
 import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIngredientGrams } from '@/utils/recipes';
-import { activeCredential, AiCredential, AiProvider, ParsedFoodEntry } from '@/utils/ai';
+import { ParsedFoodEntry } from '@/utils/ai';
 import { storage, STORAGE_KEYS, TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -51,7 +51,7 @@ export default function HomeScreen() {
   const [showPhotoAnalyzer, setShowPhotoAnalyzer] = useState(false);
   const [showMacroSuggestion, setShowMacroSuggestion] = useState(false);
   const [showGroceryList, setShowGroceryList] = useState(false);
-  const [aiAuth, setAiAuth] = useState<AiCredential | null>(null);
+  const [aiAuth, setAiAuth] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
 
   const [refreshKey, setRefreshKey] = useState(0);
@@ -68,12 +68,11 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       setRefreshKey(k => k + 1);
-      // Load the AI key (Gemini or OpenAI) when the screen is focused
-      Promise.all([
-        storage.get<AiProvider>(STORAGE_KEYS.AI_PROVIDER),
-        storage.get<string>(STORAGE_KEYS.GEMINI_API_KEY),
-        storage.get<string>(STORAGE_KEYS.OPENAI_API_KEY),
-      ]).then(([provider, geminiKey, openaiKey]) => setAiAuth(activeCredential({ provider, geminiKey, openaiKey })));
+      // Load the Gemini key when the screen is focused
+      storage.get<string>(STORAGE_KEYS.GEMINI_API_KEY).then((key) => setAiAuth(key?.trim() || null));
+      // AI is Gemini-only now: drop any OpenAI key or provider choice left from before
+      storage.remove(STORAGE_KEYS.OPENAI_API_KEY);
+      storage.remove(STORAGE_KEYS.AI_PROVIDER);
     }, [])
   );
 

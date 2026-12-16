@@ -1,5 +1,4 @@
 import {
-  activeCredential,
   analyzePhotoFood,
   checkGeminiKey,
   cleanEntries,
@@ -26,15 +25,7 @@ afterEach(() => {
   (global as any).fetch = undefined;
 });
 
-describe('choosing the provider', () => {
-  it('uses the chosen provider when its key is set, else whichever key exists', () => {
-    expect(activeCredential({ provider: 'openai', geminiKey: 'g', openaiKey: 'o' })).toEqual({ provider: 'openai', key: 'o' });
-    expect(activeCredential({ provider: 'openai', geminiKey: 'g', openaiKey: '' })).toEqual({ provider: 'gemini', key: 'g' });
-    expect(activeCredential({ geminiKey: ' g ', openaiKey: 'o' })).toEqual({ provider: 'gemini', key: 'g' });
-    expect(activeCredential({ openaiKey: 'o' })).toEqual({ provider: 'openai', key: 'o' });
-    expect(activeCredential({})).toBeNull();
-  });
-
+describe('Gemini', () => {
   it('picks the newest stable flash model the key can use', () => {
     expect(pickGeminiModel(models.models)).toBe('gemini-2.5-flash');
     expect(pickGeminiModel([...models.models, { name: 'models/gemini-3.0-flash', supportedGenerationMethods: ['generateContent'] }])).toBe('gemini-3.0-flash');
@@ -53,7 +44,7 @@ describe('Gemini requests', () => {
         : ok(models);
     });
     await checkGeminiKey(KEY);
-    const entries = await analyzePhotoFood('QUJD', 'image/jpeg', { provider: 'gemini', key: KEY });
+    const entries = await analyzePhotoFood('QUJD', 'image/jpeg', KEY);
     expect(entries).toEqual([{ name: 'Chicken ~150g', calories: 248, protein: 46.5, carbs: 0, fat: 5.4, fiber: 0, mealType: 'Dinner' }]);
     const gen = calls.find((c) => c.url.includes(':generateContent'))!;
     expect(gen.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
@@ -67,7 +58,7 @@ describe('Gemini requests', () => {
 
   it('explains rate limits and bad keys in plain words', async () => {
     (global as any).fetch = jest.fn(async () => fail(429, 'Resource has been exhausted'));
-    await expect(parseNaturalLanguageFood('2 eggs', { provider: 'gemini', key: 'k1' })).rejects.toThrow(/free limit reached/);
+    await expect(parseNaturalLanguageFood('2 eggs', 'k1')).rejects.toThrow(/limit reached/);
     (global as any).fetch = jest.fn(async () => fail(400, 'API key not valid. Please pass a valid API key.'));
     await expect(checkGeminiKey('k2')).rejects.toThrow(/not valid/);
   });
@@ -78,17 +69,11 @@ describe('Gemini requests', () => {
         ? ok({ candidates: [{ content: { parts: [{ text: 'thinking…', thought: true }, { text: '[]' }] } }] })
         : ok(models),
     );
-    expect(await parseNaturalLanguageFood('nothing', { provider: 'gemini', key: 'k3' })).toEqual([]);
+    expect(await parseNaturalLanguageFood('nothing', 'k3')).toEqual([]);
     (global as any).fetch = jest.fn(async (url: string) =>
       url.includes(':generateContent') ? ok({ candidates: [{ finishReason: 'SAFETY' }] }) : ok(models),
     );
-    await expect(parseNaturalLanguageFood('x', { provider: 'gemini', key: 'k4' })).rejects.toThrow(/declined/);
-  });
-
-  it('still supports a bare OpenAI key', async () => {
-    (global as any).fetch = jest.fn(async () => ok({ choices: [{ message: { content: '[{"name":"Toast","calories":80,"protein":3,"carbs":15,"fat":1,"fiber":1}]' } }] }));
-    expect(await parseNaturalLanguageFood('toast', 'sk-test')).toHaveLength(1);
-    expect((global as any).fetch.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
+    await expect(parseNaturalLanguageFood('x', 'k4')).rejects.toThrow(/declined/);
   });
 });
 

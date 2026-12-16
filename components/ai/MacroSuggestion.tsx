@@ -43,7 +43,7 @@ export function MacroSuggestion({
 
   const handleGenerate = async () => {
     if (!apiKey) {
-      setError('No AI key yet. Add a free Gemini key (or an OpenAI key) in Goals → AI Settings.');
+      setError('No Gemini key yet. Add it in Goals → AI Settings.');
       return;
     }
     setLoading(true);
