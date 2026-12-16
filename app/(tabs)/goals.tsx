@@ -1,8 +1,10 @@
+import { DataBackupCard } from '@/components/goals/DataBackupCard';
+import { TdeeCard } from '@/components/goals/TdeeCard';
 import { Palette } from '@/constants/theme';
 import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-state';
 import { feedback, validate } from '@/utils/feedback';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -111,29 +113,16 @@ export default function GoalsScreen() {
   );
   const [showMacroCycling, setShowMacroCycling] = useState(false);
 
-  // Dynamic TDEE: estimate from weight history + food log using regression
-  const dynamicTDEE = useMemo(() => {
-    const weights = weightManager.history.slice(0, 30);
-    if (weights.length < 7) return null; // Need at least a week of data
+  // Food log feeds the adaptive maintenance (TDEE) estimate
+  const [foodEntries] = usePersistedState<{ calories: number; timestamp: number }[]>(STORAGE_KEYS.FOOD_ENTRIES, []);
 
-    // Load food data synchronously isn't possible here, so we use a simpler
-    // regression: weight change × 7700 kcal/kg over the period
-    const sortedWeights = [...weights].sort((a, b) => a.timestamp - b.timestamp);
-    const oldest = sortedWeights[0];
-    const newest = sortedWeights[sortedWeights.length - 1];
-    const deltaKg = parseFloat(newest.weight) - parseFloat(oldest.weight);
-    const deltaDays = (newest.timestamp - oldest.timestamp) / (1000 * 60 * 60 * 24);
-    if (deltaDays < 7) return null;
-
-    // We need average calories to compute TDEE from weight change
-    // TDEE = avg_intake - (deltaKg/days * 7700)
-    // Since we can't get async data here, just expose weight change trend
-    return {
-      weightChangeKgPerWeek: (deltaKg / deltaDays) * 7,
-      days: Math.round(deltaDays),
-      deltaKg: parseFloat(deltaKg.toFixed(2)),
-    };
-  }, [weightManager.history]);
+  const applyTdeeAsGoal = (kcal: number) => {
+    feedback.confirm(
+      'Update calorie goal?',
+      `Set your daily calorie goal to ${kcal} kcal (your estimated maintenance)? Macro goals are not changed.`,
+      () => setGoals((prev) => ({ ...prev, calories: String(kcal) })),
+    );
+  };
 
   useEffect(() => {
     // Backfill fiber for users with older saved goals
@@ -578,40 +567,14 @@ export default function GoalsScreen() {
         )}
       </View>
 
-      {/* Dark Mode */}
-      <View style={[styles.card, isDark && styles.cardDark]}>
-      </View>
-
-      {/* Dynamic TDEE insight */}
-      {dynamicTDEE && (
-        <View style={[styles.card, isDark && styles.cardDark]}>
-          <Text style={[styles.cardTitle, isDark && styles.textDark]}>📊 Dynamic TDEE Insight</Text>
-          <Text style={[styles.label, isDark && styles.labelDark]}>
-            Based on {dynamicTDEE.days} days of weight data:
-          </Text>
-          <View style={[styles.tdeeRow]}>
-            <View style={styles.tdeeBox}>
-              <Text style={[styles.tdeeValue, { color: dynamicTDEE.weightChangeKgPerWeek < -0.1 ? Palette.success : dynamicTDEE.weightChangeKgPerWeek > 0.1 ? Palette.error : Palette.primary }]}>
-                {dynamicTDEE.weightChangeKgPerWeek > 0 ? '+' : ''}{dynamicTDEE.weightChangeKgPerWeek.toFixed(2)} kg/wk
-              </Text>
-              <Text style={[styles.tdeeLabel, isDark && styles.labelDark]}>Weight Change</Text>
-            </View>
-            <View style={styles.tdeeBox}>
-              <Text style={[styles.tdeeValue, { color: Palette.primary }]}>
-                {dynamicTDEE.deltaKg > 0 ? '+' : ''}{dynamicTDEE.deltaKg} kg
-              </Text>
-              <Text style={[styles.tdeeLabel, isDark && styles.labelDark]}>Total Change</Text>
-            </View>
-          </View>
-          <Text style={[styles.tdeeHint, isDark && styles.labelDark]}>
-            {Math.abs(dynamicTDEE.weightChangeKgPerWeek) < 0.1
-              ? '✅ Your weight is stable — you\'re near energy balance.'
-              : dynamicTDEE.weightChangeKgPerWeek < 0
-              ? `📉 You\'re losing ~${Math.abs(dynamicTDEE.weightChangeKgPerWeek).toFixed(2)} kg/week. If this is faster than desired, increase your calorie goal.`
-              : `📈 You\'re gaining ~${dynamicTDEE.weightChangeKgPerWeek.toFixed(2)} kg/week. If this is faster than desired, reduce your calorie goal.`}
-          </Text>
-        </View>
-      )}
+      {/* Adaptive maintenance estimate */}
+      <TdeeCard
+        isDark={isDark}
+        foods={foodEntries}
+        weights={weightManager.history}
+        calorieGoal={Number(goals.calories) || 0}
+        onUseAsGoal={applyTdeeAsGoal}
+      />
 
       {/* Macro Cycling */}
       <View style={[styles.card, isDark && styles.cardDark]}>
@@ -691,6 +654,8 @@ export default function GoalsScreen() {
           </>
         )}
       </View>
+
+      <DataBackupCard isDark={isDark} />
 
       {/* AI Settings */}
       <View style={[styles.card, isDark && styles.cardDark]}>
@@ -1274,32 +1239,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     padding: 8,
-  },
-  tdeeRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginVertical: 12,
-  },
-  tdeeBox: {
-    flex: 1,
-    backgroundColor: '#f0f4ff',
-    borderRadius: 10,
-    padding: 12,
-    alignItems: 'center',
-  },
-  tdeeValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  tdeeLabel: {
-    fontSize: 12,
-    color: Palette.gray,
-  },
-  tdeeHint: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: Palette.darkGray,
   },
   cyclingDayRow: {
     flexDirection: 'row',

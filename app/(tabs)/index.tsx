@@ -11,6 +11,7 @@ import { FoodEntryCard } from '@/components/ui/food-entry-card';
 import { Palette } from '@/constants/theme';
 import { FoodEntry, useFoodManager } from '@/hooks/use-food-manager';
 import { usePersistedState } from '@/hooks/use-persisted-state';
+import { LAST_BACKUP_KEY } from '@/utils/backup';
 import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
@@ -38,6 +39,7 @@ export default function HomeScreen() {
   const { recipes, addRecipe, deleteRecipe, updateRecipe, loadRecipes } = useRecipes();
   const [goals, setGoals] = usePersistedState(STORAGE_KEYS.MACRO_GOALS, { calories: 2000, protein: 150, carbs: 200, fat: 65, fiber: 30 });
   const [diabetesMode] = usePersistedState(STORAGE_KEYS.DIABETES_MODE, false);
+  const [lastBackupAt] = usePersistedState<number | null>(LAST_BACKUP_KEY, null);
   const [focusedMacro, setFocusedMacro] = useState<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber'>('calories');
   const [showRecipeBuilder, setShowRecipeBuilder] = useState(false);
   const [currentRecipe, setCurrentRecipe] = useState<Recipe | null>(null);
@@ -85,6 +87,16 @@ export default function HomeScreen() {
     { key: 'fat' as const, label: 'Fat', value: foodManager.totals.fat, goal: normalizedGoals.fat, unit: 'g', suffix: 'g' },
     { key: 'fiber' as const, label: 'Fiber', value: foodManager.totals.fiber ?? 0, goal: normalizedGoals.fiber, unit: 'g', suffix: 'g' },
   ]), [foodManager.totals, normalizedGoals]);
+
+  // Nudge to back up once there's real history and no backup for 14+ days
+  const backupOverdue = useMemo(() => {
+    const all = foodManager.allEntries;
+    if (all.length < 10) return false;
+    const oldest = Math.min(...all.map((e) => e.timestamp));
+    const twoWeeks = 14 * 24 * 60 * 60 * 1000;
+    if (Date.now() - oldest < 3 * 24 * 60 * 60 * 1000) return false;
+    return !lastBackupAt || Date.now() - lastBackupAt > twoWeeks;
+  }, [foodManager.allEntries, lastBackupAt]);
 
   const focused = macroOptions.find((m) => m.key === focusedMacro) ?? macroOptions[0];
 
@@ -324,6 +336,18 @@ export default function HomeScreen() {
           <Text style={styles.themeToggleIcon}>{isDark ? '🌙' : '☀️'}</Text>
         </Pressable>
       </ThemedView>
+
+      {backupOverdue && (
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.backupBanner, isDark && styles.backupBannerDark]}
+          onPress={() => router.push('/goals')}>
+          <Text style={[styles.backupBannerText, isDark && styles.backupBannerTextDark]}>
+            {lastBackupAt ? '⚠️ No backup in over 2 weeks.' : '⚠️ Your history has never been backed up.'}{' '}
+            <Text style={styles.backupBannerLink}>Back up in Goals →</Text>
+          </Text>
+        </Pressable>
+      )}
 
       <ThemedView style={[styles.totalsCard, isDark && styles.totalsCardDark]}>
         <View style={styles.totalRow}>
@@ -603,6 +627,20 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  backupBanner: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#fff7e6',
+    borderWidth: 1,
+    borderColor: '#fcd9a0',
+  },
+  backupBannerDark: { backgroundColor: '#2a1f0b', borderColor: '#5c4210' },
+  backupBannerText: { fontSize: 14, color: '#8a5300', lineHeight: 20 },
+  backupBannerTextDark: { color: '#fbbf24' },
+  backupBannerLink: { fontWeight: '700', textDecorationLine: 'underline' },
   container: {
     flex: 1,
     backgroundColor: Palette.white,

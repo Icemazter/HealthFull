@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { requestPersistentStorage } from '@/utils/backup';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -20,6 +21,8 @@ export default function RootLayout() {
         console.warn('SW registration failed:', err);
       });
     }
+    // Ask the browser not to evict the local health data
+    requestPersistentStorage();
   }, []);
 
   return (
