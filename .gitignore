@@ -55,3 +55,4 @@ widget/kept
 widget/.rounds.json
 widget/replies.json
 .claude/worktrees/
+widget-live/
