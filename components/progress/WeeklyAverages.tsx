@@ -2,7 +2,7 @@
  * WeeklyAverages — shows a rolling 7-day calorie average as a simple bar chart.
  * Helps users see trends over the past 8 weeks without fixating on single days.
  */
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space } from '@/components/home/theme';
 import { FoodEntry } from '@/hooks/use-food-manager';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -62,14 +62,14 @@ export function WeeklyAverages({ isDark, foodHistory, calorieGoal }: WeeklyAvera
 
   const maxVal = Math.max(calorieGoal * 1.3, ...weeks.map((w) => w.avg));
 
-  const bg = isDark ? '#1e293b' : '#f8fafc';
-  const textColor = isDark ? '#f1f5f9' : '#111';
-  const subColor = isDark ? '#64748b' : '#999';
-  const barBg = isDark ? '#374151' : '#e5e7eb';
+  const c = homeColors(isDark);
+  const textColor = c.text;
+  const subColor = c.sub;
+  const barBg = c.track;
 
   return (
-    <View style={[styles.card, { backgroundColor: bg }]}>
-      <Text style={[styles.sectionTitle, { color: textColor }]}>📈 Weekly Averages</Text>
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+      <Text style={[styles.sectionTitle, { color: textColor }]}>Weekly Averages</Text>
       <Text style={[styles.subtitle, { color: subColor }]}>
         Rolling 7-day avg calories · Goal: {calorieGoal} kcal
       </Text>
@@ -135,13 +135,14 @@ export function WeeklyAverages({ isDark, foodHistory, calorieGoal }: WeeklyAvera
 
 const styles = StyleSheet.create({
   card: {
-    margin: 16,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.lg + space.xs,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
+    letterSpacing: -0.2,
     marginBottom: 4,
   },
   subtitle: {
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1.5,
-    backgroundColor: Palette.primary,
+    backgroundColor: '#0066cc',
     opacity: 0.6,
   },
   barLabel: {

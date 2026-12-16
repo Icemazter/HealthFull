@@ -1,4 +1,5 @@
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
+import { resizeImageFileToJpegBase64 } from '@/utils/image-resize';
 import { AiAuth, ParsedFoodEntry, analyzePhotoFood } from '@/utils/ai';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
@@ -86,20 +87,25 @@ export function PhotoAnalyzer({
     }
   };
 
-  const handleWebFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleWebFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const dataUrl = evt.target?.result as string;
-      // dataUrl = "data:image/jpeg;base64,..."
-      const commaIdx = dataUrl.indexOf(',');
-      const mimeMatch = dataUrl.match(/^data:([^;]+);/);
-      const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
-      const base64 = dataUrl.substring(commaIdx + 1);
+    setLoading(true);
+    setError('');
+    try {
+      // Downscale to <=1280px JPEG: faster uploads, within free API limits
+      const { base64, mimeType } = await resizeImageFileToJpegBase64(file);
       await handleAnalyze(base64, mimeType);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      // Could not decode (e.g. HEIC in some browsers): send the original
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        const dataUrl = evt.target?.result as string;
+        const mimeMatch = dataUrl.match(/^data:([^;]+);/);
+        await handleAnalyze(dataUrl.substring(dataUrl.indexOf(',') + 1), mimeMatch?.[1] ?? 'image/jpeg');
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleConfirm = () => {
@@ -107,19 +113,22 @@ export function PhotoAnalyzer({
     reset();
   };
 
-  const bg = isDark ? '#1e293b' : '#fff';
-  const textColor = isDark ? '#f1f5f9' : '#111';
-  const subColor = isDark ? '#94a3b8' : '#666';
-  const inputBg = isDark ? '#0f172a' : '#f3f4f6';
+  const c = homeColors(isDark);
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleCancel}>
       <View style={styles.overlay}>
-        <View style={[styles.sheet, { backgroundColor: bg }]}>
+        <View style={[styles.sheet, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View style={styles.grabber}>
+            <View style={[styles.grabberBar, { backgroundColor: c.border }]} />
+          </View>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: textColor }]}>📸 AI Photo Analysis</Text>
-            <Pressable onPress={handleCancel} hitSlop={8}>
-              <Text style={[styles.cancelBtn, { color: subColor }]}>✕</Text>
+            <View style={styles.headerText}>
+              <Text style={[styles.overline, { color: c.sub }]}>AI</Text>
+              <Text style={[styles.title, { color: c.text }]}>Photo analysis</Text>
+            </View>
+            <Pressable onPress={handleCancel} style={[styles.closeBtn, { backgroundColor: c.quiet }]}>
+              <Text style={[styles.closeText, { color: c.sub }]}>✕</Text>
             </Pressable>
           </View>
 
@@ -127,35 +136,36 @@ export function PhotoAnalyzer({
             <>
               {loading ? (
                 <View style={styles.loadingBox}>
-                  <ActivityIndicator size="large" color={Palette.primary} />
-                  <Text style={[styles.loadingText, { color: textColor }]}>
-                    Analyzing your food…
-                  </Text>
+                  <ActivityIndicator size="large" color={c.accent} />
+                  <Text style={[styles.loadingText, { color: c.sub }]}>Analyzing your food…</Text>
                 </View>
               ) : Platform.OS === 'web' ? (
                 <View style={styles.webPickerBox}>
-                  <Text style={[styles.label, { color: subColor }]}>
-                    Take or upload a photo of your meal:
-                  </Text>
+                  <Text style={[styles.label, { color: c.sub }]}>Take or upload a photo of your meal.</Text>
                   {/* @ts-ignore — HTML input on web */}
                   <input
                     type="file"
                     accept="image/*"
                     capture="environment"
                     onChange={handleWebFilePick as any}
-                    style={webInputStyle}
+                    style={{
+                      ...webInputStyle,
+                      border: `1px solid ${c.border}`,
+                      background: c.quiet,
+                      color: c.text,
+                    }}
                   />
-                  <Text style={[styles.webHint, { color: subColor }]}>
-                    On mobile, this will open your camera or photo library.
+                  <Text style={[styles.webHint, { color: c.faint }]}>
+                    On mobile, this opens your camera or photo library.
                   </Text>
                 </View>
               ) : !permission?.granted ? (
                 <View style={styles.permBox}>
-                  <Text style={[styles.label, { color: textColor }]}>
+                  <Text style={[styles.label, { color: c.text }]}>
                     Camera access is needed to take food photos.
                   </Text>
-                  <Pressable style={styles.btn} onPress={requestPermission}>
-                    <Text style={styles.btnText}>Grant Camera Access</Text>
+                  <Pressable style={[styles.btn, { backgroundColor: c.accent }]} onPress={requestPermission}>
+                    <Text style={[styles.btnText, { color: c.onAccent }]}>Grant camera access</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -168,34 +178,32 @@ export function PhotoAnalyzer({
                   </Pressable>
                 </View>
               )}
-              {!!error && <Text style={styles.error}>{error}</Text>}
+              {!!error && <Text style={[styles.error, { color: c.danger }]}>{error}</Text>}
             </>
           ) : (
             <>
-              <Text style={[styles.label, { color: subColor }]}>
-                Found {parsed.length} item{parsed.length !== 1 ? 's' : ''}. Review and confirm:
+              <Text style={[styles.label, { color: c.sub }]}>
+                Found {parsed.length} item{parsed.length !== 1 ? 's' : ''}. Review and confirm.
               </Text>
               <ScrollView style={styles.resultsList}>
                 {parsed.map((item, i) => (
-                  <View key={i} style={[styles.resultItem, { backgroundColor: inputBg }]}>
-                    <Text style={[styles.resultName, { color: textColor }]}>{item.name}</Text>
-                    <Text style={[styles.resultMacros, { color: subColor }]}>
-                      {Math.round(item.calories)} cal · P:{Math.round(item.protein)}g · C:{Math.round(item.carbs)}g · F:{Math.round(item.fat)}g
+                  <View key={i} style={[styles.resultItem, { backgroundColor: c.bg, borderColor: c.border }]}>
+                    <Text style={[styles.resultName, { color: c.text }]}>{item.name}</Text>
+                    <Text style={[styles.resultMacros, { color: c.sub }]}>
+                      {Math.round(item.calories)} cal · P {Math.round(item.protein)}g · C {Math.round(item.carbs)}g · F {Math.round(item.fat)}g
                     </Text>
-                    <Text style={[styles.resultMeal, { color: Palette.primary }]}>
-                      {item.mealType}
-                    </Text>
+                    <Text style={[styles.resultMeal, { color: c.accentText }]}>{item.mealType}</Text>
                   </View>
                 ))}
               </ScrollView>
               <View style={styles.row}>
                 <Pressable
-                  style={[styles.btn, styles.btnSecondary]}
+                  style={[styles.btn, { backgroundColor: c.quiet }]}
                   onPress={() => setStep('camera')}>
-                  <Text style={[styles.btnText, { color: Palette.primary }]}>← Retake</Text>
+                  <Text style={[styles.btnText, { color: c.text }]}>Retake</Text>
                 </Pressable>
-                <Pressable style={styles.btn} onPress={handleConfirm}>
-                  <Text style={styles.btnText}>Add All ✓</Text>
+                <Pressable style={[styles.btn, { backgroundColor: c.accent }]} onPress={handleConfirm}>
+                  <Text style={[styles.btnText, { color: c.onAccent }]}>Add all</Text>
                 </Pressable>
               </View>
             </>
@@ -210,9 +218,8 @@ const webInputStyle = {
   display: 'block',
   marginTop: 12,
   marginBottom: 8,
-  padding: '10px 16px',
-  borderRadius: 10,
-  border: '1.5px solid #e5e7eb',
+  padding: '12px 14px',
+  borderRadius: 14,
   fontSize: 15,
   cursor: 'pointer',
   width: '100%',
@@ -220,93 +227,46 @@ const webInputStyle = {
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    borderTopLeftRadius: radius.lg + 4,
+    borderTopRightRadius: radius.lg + 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 0,
+    paddingHorizontal: space.lg + space.xs,
+    paddingBottom: space.xl + space.sm,
     maxHeight: '90%',
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  label: {
-    fontSize: 14,
-    marginBottom: 10,
-  },
-  error: {
-    color: Palette.error,
-    fontSize: 13,
-    marginTop: 10,
-  },
+  grabber: { alignItems: 'center', paddingTop: space.sm, paddingBottom: space.md },
+  grabberBar: { width: 36, height: 4, borderRadius: 2 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.lg },
+  headerText: { flex: 1, minWidth: 0 },
+  overline: { fontSize: 13, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4, marginTop: 2 },
+  closeBtn: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  closeText: { fontSize: 16, fontWeight: '600' },
+  label: { fontSize: 14, lineHeight: 20, marginBottom: space.sm },
+  error: { fontSize: 13, marginTop: space.md },
   btn: {
     flex: 1,
-    backgroundColor: Palette.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
+    minHeight: TOUCH + 4,
+    borderRadius: radius.md,
+    paddingVertical: space.md,
     alignItems: 'center',
-    marginTop: 4,
+    justifyContent: 'center',
   },
-  btnSecondary: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: Palette.primary,
-    marginRight: 8,
-  },
-  btnText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  loadingBox: {
-    alignItems: 'center',
-    paddingVertical: 40,
-    gap: 12,
-  },
-  loadingText: {
-    fontSize: 15,
-    marginTop: 8,
-  },
-  webPickerBox: {
-    paddingVertical: 20,
-  },
-  webHint: {
-    fontSize: 12,
-    marginTop: 8,
-  },
-  permBox: {
-    paddingVertical: 20,
-    gap: 12,
-  },
-  cameraContainer: {
-    height: 340,
-    borderRadius: 16,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  camera: {
-    flex: 1,
-  },
-  captureBtn: {
-    position: 'absolute',
-    bottom: 16,
-    alignSelf: 'center',
-  },
+  btnText: { fontWeight: '700', fontSize: 16 },
+  loadingBox: { alignItems: 'center', paddingVertical: space.xxl + space.lg, gap: space.md },
+  loadingText: { fontSize: 15 },
+  webPickerBox: { paddingBottom: space.sm },
+  webHint: { fontSize: 12 },
+  permBox: { paddingBottom: space.sm, gap: space.md },
+  cameraContainer: { height: 340, borderRadius: radius.lg, overflow: 'hidden', position: 'relative' },
+  camera: { flex: 1 },
+  captureBtn: { position: 'absolute', bottom: 16, alignSelf: 'center' },
   captureRing: {
     width: 72,
     height: 72,
@@ -316,35 +276,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  captureInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#fff',
-  },
-  resultsList: {
-    maxHeight: 320,
-    marginBottom: 12,
-  },
+  captureInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff' },
+  resultsList: { maxHeight: 320, marginBottom: space.md },
   resultItem: {
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md + 2,
+    marginBottom: space.sm,
   },
-  resultName: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  resultMacros: {
-    fontSize: 12,
-    marginBottom: 2,
-  },
-  resultMeal: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  row: {
-    flexDirection: 'row',
-  },
+  resultName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
+  resultMacros: { fontSize: 13, marginBottom: 2 },
+  resultMeal: { fontSize: 12, fontWeight: '600' },
+  row: { flexDirection: 'row', gap: space.md },
 });

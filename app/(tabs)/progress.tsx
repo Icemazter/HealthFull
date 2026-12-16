@@ -1,12 +1,12 @@
 import { AchievementCard } from '@/components/ui/achievement-card';
 import { AdherenceHeatmap } from '@/components/progress/AdherenceHeatmap';
 import { WeeklyAverages } from '@/components/progress/WeeklyAverages';
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space } from '@/components/home/theme';
 import { useAppTheme } from '@/hooks/use-theme';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface Achievement {
@@ -21,7 +21,8 @@ interface Achievement {
 
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
-  const { isDark, toggleTheme, colorScheme } = useAppTheme();
+  const { isDark } = useAppTheme();
+  const c = homeColors(isDark);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [stats, setStats] = useState({
     totalWorkouts: 0,
@@ -215,183 +216,95 @@ export default function ProgressScreen() {
   };
 
   return (
-    <>
-      <ScrollView style={[styles.container, isDark && styles.containerDark]}>
-      <View style={[styles.header, isDark && styles.headerDark, { paddingTop: Math.max(insets.top, 16) }]}>
-        <Text style={[styles.headerTitle, isDark && styles.headerTitleDark]}>Progress</Text>
-        <Pressable style={styles.themeToggle} onPress={toggleTheme}>
-          <Text style={styles.themeToggleIcon}>{colorScheme === 'dark' ? '🌙' : colorScheme === 'light' ? '☀️' : '🌗'}</Text>
-        </Pressable>
-      </View>
+    <ScrollView
+      style={[styles.container, { backgroundColor: c.bg }]}
+      contentContainerStyle={{
+        paddingTop: Math.max(insets.top, 12) + space.sm,
+        paddingBottom: space.xxl + insets.bottom,
+        paddingLeft: Math.max(insets.left, space.lg),
+        paddingRight: Math.max(insets.right, space.lg),
+      }}>
+      <View style={styles.column}>
+        <View>
+          <Text style={[styles.overline, { color: c.sub }]}>Overview</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>Progress</Text>
+        </View>
 
-      {/* Stats Overview */}
-      <View style={[styles.statsCard, isDark && styles.statsCardDark]}>
-        <Text style={[styles.statsTitle, isDark && styles.statsTitleDark]}>📊 Your Stats</Text>
-        <View style={styles.statsGrid}>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, isDark && styles.statValueDark]}>{stats.totalWorkouts}</Text>
-            <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>Total Workouts</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, isDark && styles.statValueDark]}>{stats.weeklyWorkouts}</Text>
-            <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>This Week</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, isDark && styles.statValueDark]}>{stats.totalFoodsLogged}</Text>
-            <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>Foods Logged</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, isDark && styles.statValueDark]}>{stats.currentStreak}</Text>
-            <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>Day Streak</Text>
+        {/* Stats Overview */}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.sectionTitle, { color: c.text }]}>Your stats</Text>
+          <View style={styles.statsGrid}>
+            <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+              <Text style={[styles.statValue, { color: c.text }]}>{stats.totalWorkouts}</Text>
+              <Text style={[styles.statLabel, { color: c.sub }]}>Total workouts</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+              <Text style={[styles.statValue, { color: c.text }]}>{stats.weeklyWorkouts}</Text>
+              <Text style={[styles.statLabel, { color: c.sub }]}>This week</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+              <Text style={[styles.statValue, { color: c.text }]}>{stats.totalFoodsLogged}</Text>
+              <Text style={[styles.statLabel, { color: c.sub }]}>Foods logged</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+              <Text style={[styles.statValue, { color: c.text }]}>{stats.currentStreak}</Text>
+              <Text style={[styles.statLabel, { color: c.sub }]}>Day streak</Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      {/* Achievements */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>🏅 Achievements</Text>
-        <Text style={[styles.achievementCount, isDark && styles.achievementCountDark]}>
-          {achievements.filter(a => a.unlocked).length} / {achievements.length} Unlocked
-        </Text>
-        
-        {achievements.map((achievement) => (
-          <AchievementCard
-            key={achievement.id}
-            emoji={achievement.emoji}
-            title={achievement.title}
-            description={achievement.description}
-            unlocked={achievement.unlocked}
-            isDark={isDark}
-            progress={achievement.progress}
-            total={achievement.total}
-          />
-        ))}
-      </View>
+        {/* Achievements */}
+        <View style={styles.stack}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>Achievements</Text>
+            <Text style={[styles.achievementCount, { color: c.sub }]}>
+              {achievements.filter(a => a.unlocked).length} / {achievements.length} unlocked
+            </Text>
+          </View>
+          {achievements.map((achievement) => (
+            <AchievementCard
+              key={achievement.id}
+              emoji={achievement.emoji}
+              title={achievement.title}
+              description={achievement.description}
+              unlocked={achievement.unlocked}
+              isDark={isDark}
+              progress={achievement.progress}
+              total={achievement.total}
+            />
+          ))}
+        </View>
 
-      {/* Nutrition insights */}
-      {foodHistory.length > 0 && (
-        <>
-          <WeeklyAverages
-            isDark={isDark}
-            foodHistory={foodHistory}
-            calorieGoal={calorieGoal}
-          />
-          <AdherenceHeatmap
-            isDark={isDark}
-            foodHistory={foodHistory}
-            calorieGoal={calorieGoal}
-          />
-        </>
-      )}
+        {/* Nutrition insights */}
+        {foodHistory.length > 0 && (
+          <>
+            <WeeklyAverages isDark={isDark} foodHistory={foodHistory} calorieGoal={calorieGoal} />
+            <AdherenceHeatmap isDark={isDark} foodHistory={foodHistory} calorieGoal={calorieGoal} />
+          </>
+        )}
+      </View>
     </ScrollView>
-    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Palette.white,
-  },
-  containerDark: {
-    backgroundColor: '#0a0a0a',
-  },
-  header: {
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: Palette.lightGray,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e5e5',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerDark: {
-    backgroundColor: '#1a1a1a',
-    borderBottomColor: '#333',
-  },
-  headerTitle: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: Palette.primary,
-    flex: 1,
-  },
-  headerTitleDark: {
-    color: '#60a5fa',
-  },
-  themeToggle: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  themeToggleIcon: {
-    fontSize: 24,
-  },
-  statsCard: {
-    margin: 16,
-    padding: 20,
-    backgroundColor: Palette.primary,
-    borderRadius: 16,
-  },
-  statsCardDark: {
-    backgroundColor: '#1e3a8a',
-  },
-  statsTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: Palette.white,
-    marginBottom: 16,
-  },
-  statsTitleDark: {
-    color: '#e5e5e5',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
+  container: { flex: 1 },
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.xl + space.xs },
+  stack: { gap: space.md },
+  overline: { fontSize: 13, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5, marginTop: 2 },
+  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg + space.xs },
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
+  sectionTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.2 },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.md },
   statBox: {
-    flex: 1,
-    minWidth: '45%',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
+    flexGrow: 1,
+    flexBasis: '40%',
+    minWidth: 0,
+    padding: space.lg,
+    borderRadius: radius.md,
   },
-  statValue: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: Palette.white,
-  },
-  statValueDark: {
-    color: '#e5e5e5',
-  },
-  statLabel: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  statLabelDark: {
-    color: 'rgba(255,255,255,0.9)',
-  },
-  section: {
-    margin: 16,
-  },
-  sectionTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: Palette.primary,
-    marginBottom: 8,
-  },
-  sectionTitleDark: {
-    color: '#60a5fa',
-  },
-  achievementCount: {
-    fontSize: 14,
-    color: Palette.gray,
-    marginBottom: 16,
-  },
-  achievementCountDark: {
-    color: '#9ca3af',
-  },
+  statValue: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  achievementCount: { fontSize: 13, fontWeight: '600' },
 });
