@@ -1,3 +1,4 @@
+import { DailyStatusCard } from '@/components/home/DailyStatusCard';
 import { MacroSuggestion } from '@/components/ai/MacroSuggestion';
 import { NaturalLanguageLogger } from '@/components/ai/NaturalLanguageLogger';
 import { PhotoAnalyzer } from '@/components/ai/PhotoAnalyzer';
@@ -11,20 +12,20 @@ import { EditEntryModal } from '@/components/ui/edit-entry-modal';
 import { FoodEntryCard } from '@/components/ui/food-entry-card';
 import { Palette } from '@/constants/theme';
 import { FoodEntry, useFoodManager } from '@/hooks/use-food-manager';
-import { usePersistedState } from '@/hooks/use-persisted-state';
+import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-state';
+import { computeDailyStatus } from '@/utils/daily-status';
 import { LAST_BACKUP_KEY } from '@/utils/backup';
 import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
 import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIngredientGrams } from '@/utils/recipes';
-import { TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { ParsedFoodEntry } from '@/utils/openai';
-import { storage, STORAGE_KEYS } from '@/utils/storage';
+import { storage, STORAGE_KEYS, TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
@@ -54,6 +55,15 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const weightHistory = useHistoryManager<{ date: string; weight: string; timestamp: number }>(STORAGE_KEYS.WEIGHT_HISTORY);
+
+  // A home-screen web app resumes without a navigation focus: refresh then too
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setRefreshKey((k) => k + 1);
+    });
+    return () => sub.remove();
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -94,6 +104,21 @@ export default function HomeScreen() {
     if (Date.now() - oldest < 3 * 24 * 60 * 60 * 1000) return false;
     return !lastBackupAt || Date.now() - lastBackupAt > twoWeeks;
   }, [foodManager.allEntries, lastBackupAt]);
+
+  const dailyStatus = useMemo(
+    () => computeDailyStatus(foodManager.allEntries, weightHistory.history, normalizedGoals),
+    // refreshKey: re-evaluate time-of-day nudges when the app comes back
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [foodManager.allEntries, weightHistory.history, normalizedGoals, refreshKey]
+  );
+
+  const saveTodaysWeight = useCallback(
+    async (kg: number) => {
+      await weightHistory.add({ date: new Date().toLocaleDateString(), weight: String(kg), timestamp: Date.now() });
+      feedback.success();
+    },
+    [weightHistory]
+  );
 
   const focused = macroOptions.find((m) => m.key === focusedMacro) ?? macroOptions[0];
 
@@ -277,6 +302,13 @@ export default function HomeScreen() {
           <Text style={styles.themeToggleIcon}>{isDark ? '🌙' : '☀️'}</Text>
         </Pressable>
       </ThemedView>
+
+      <DailyStatusCard
+        status={dailyStatus}
+        isDark={isDark}
+        onLog={() => setShowManualEntry(true)}
+        onSaveWeight={saveTodaysWeight}
+      />
 
       {backupOverdue && (
         <Pressable

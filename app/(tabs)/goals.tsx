@@ -3,6 +3,7 @@ import { TdeeCard } from '@/components/goals/TdeeCard';
 import { Palette } from '@/constants/theme';
 import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-state';
 import { feedback, validate } from '@/utils/feedback';
+import { parseWeight } from '@/utils/tdee';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
@@ -295,14 +296,14 @@ export default function GoalsScreen() {
   };
 
   const logWeight = async () => {
-    const { valid } = validate.number(weight);
-    if (!valid) {
+    const kg = parseWeight(weight); // accepts decimal commas: "82,4"
+    if (!(kg >= 25 && kg <= 350)) {
       return feedback.error('Please enter a valid weight.', 'Invalid Weight');
     }
 
     await weightManager.add({
       date: new Date().toLocaleDateString(),
-      weight: weight,
+      weight: String(Math.round(kg * 10) / 10),
       timestamp: Date.now(),
     });
     setWeight('');

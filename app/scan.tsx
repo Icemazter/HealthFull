@@ -925,6 +925,7 @@ export default function ScanScreen() {
                 </View>
                 <View style={styles.quantityInputRow}>
                   <TextInput
+                    accessibilityLabel={`Amount for recipe in ${unitType}`}
                     style={styles.quantityInput}
                     value={customAmount}
                     onChangeText={setCustomAmount}
@@ -965,6 +966,7 @@ export default function ScanScreen() {
                   </View>
                   <View style={styles.servingSizeInputRow}>
                     <TextInput
+                      accessibilityLabel={`Serving size in ${unitType}`}
                       style={styles.servingSizeInput}
                       value={servingSize}
                       onChangeText={setServingSize}
@@ -986,6 +988,7 @@ export default function ScanScreen() {
                   <Text style={styles.quantityLabel}>🔢 Total Amount Consumed</Text>
                   <View style={styles.quantityInputRow}>
                     <TextInput
+                      accessibilityLabel={`Total amount in ${unitType}`}
                       style={styles.quantityInput}
                       value={customAmount}
                       onChangeText={setCustomAmount}

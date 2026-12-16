@@ -97,8 +97,7 @@ const step = (msg) => console.log(`✔ ${msg}`);
     await page.getByLabel('Scan an ingredient barcode').click();
     const add = page.getByText(/to Recipe/);
     await add.waitFor({ timeout: 30000 });
-    await page.getByText('⚖️ Serving Size per Item').count(); // no-op: recipe mode shows total only
-    await page.locator('input').first().fill('400');
+    await page.getByLabel('Amount for recipe in g').fill('400');
     await page.getByText(/Add 400g to Recipe/).click();
     await page.getByText('Krossade tomater · ICA').waitFor({ timeout: 10000 });
     assert.ok(await page.getByLabel('Grams of Krossade tomater · ICA').inputValue() === '400');
