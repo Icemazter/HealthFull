@@ -17,6 +17,9 @@ export function CheckinReadyCard({ isDark, refreshKey }: { isDark: boolean; refr
 
   if (!ready || !proposal.targets) return null;
   const change = proposal.changeKcal;
+  // A real date tile: the iOS calendar emoji always reads "JUL 17"
+  const now = new Date();
+  const month = now.toLocaleString('en-US', { month: 'short' }).toUpperCase();
   return (
     <Pressable
       onPress={() => router.push(`/goals?checkin=${Date.now()}`)}
@@ -24,7 +27,10 @@ export function CheckinReadyCard({ isDark, refreshKey }: { isDark: boolean; refr
       accessibilityRole="button"
       accessibilityLabel="Weekly check-in ready, review new targets"
     >
-      <Text style={s.icon}>📅</Text>
+      <View style={[s.date, isDark && s.dateDark]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={s.dateMonth}>{month}</Text>
+        <Text style={[s.dateDay, isDark && s.titleDark]}>{now.getDate()}</Text>
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={[s.title, isDark && s.titleDark]}>Weekly check-in ready</Text>
         <Text style={[s.sub, isDark && s.subDark]}>
@@ -48,7 +54,10 @@ const s = StyleSheet.create({
     borderColor: 'rgba(0,102,204,0.18)',
   },
   cardDark: { backgroundColor: 'rgba(96,165,250,0.10)', borderColor: 'rgba(96,165,250,0.25)' },
-  icon: { fontSize: 22 },
+  date: { width: 40, height: 42, borderRadius: 10, overflow: 'hidden', backgroundColor: '#fff', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(0,102,204,0.18)' },
+  dateDark: { backgroundColor: '#0f172a', borderColor: 'rgba(96,165,250,0.25)' },
+  dateMonth: { alignSelf: 'stretch', textAlign: 'center', backgroundColor: '#ef4444', color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, paddingVertical: 2 },
+  dateDay: { fontSize: 18, fontWeight: '800', color: '#111827', marginTop: 1 },
   title: { fontSize: 15, fontWeight: '700', color: '#111827' },
   titleDark: { color: '#f3f4f6' },
   sub: { fontSize: 13, color: '#4b5563', marginTop: 2 },
