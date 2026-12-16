@@ -1,5 +1,7 @@
 import { ManualEntryModal } from '@/components/scan/ManualEntryModal';
+import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
 import { useAppTheme } from '@/hooks/use-theme';
+import { barcodePhotoAttempts, drawAttempt, loadImageFile } from '@/utils/image-resize';
 import { feedback } from '@/utils/feedback';
 import { convertAmount, VolumeUnit } from '@/utils/units';
 import { defaultMealForNow } from '@/utils/meals';
@@ -77,6 +79,11 @@ export default function ScanScreen() {
   const webScannerRunningRef = useRef(false);
   const webScannerControlsRef = useRef<any>(null);
   const [webScannerActive, setWebScannerActive] = useState(false);
+  // Live camera couldn't start (permission denied / no camera): photo scan becomes the main action
+  const [webCamFailed, setWebCamFailed] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [isWeb] = useState(Platform.OS === 'web');
   const [showManualEntry, setShowManualEntry] = useState(false);
 
@@ -266,12 +273,14 @@ export default function ScanScreen() {
         : null;
       
       if (permissionStatus?.state === 'denied') {
+        setWebCamFailed(true);
         await feedback.alert('Camera Access Denied', 'Please enable camera access in your browser settings to scan barcodes.');
         return;
       }
       // Start scanning for barcodes (web)
       startBarcodeScanning();
     } catch (error) {
+      setWebCamFailed(true);
       await feedback.alert('Camera Error', 'Could not access camera. Please check permissions in your browser settings.');
     }
   };
@@ -301,7 +310,6 @@ export default function ScanScreen() {
         const codeReader = new BrowserMultiFormatReader(hints, 500);
         webScannerRef.current = codeReader;
         webScannerRunningRef.current = true;
-        setWebScannerActive(true);
 
         const constraints = {
           video: {
@@ -325,9 +333,12 @@ export default function ScanScreen() {
         );
 
         webScannerControlsRef.current = controls;
+        setWebScannerActive(true);
+        setWebCamFailed(false);
       } catch (err) {
         webScannerRunningRef.current = false;
         setWebScannerActive(false);
+        setWebCamFailed(true);
       }
     };
 
@@ -353,28 +364,94 @@ export default function ScanScreen() {
     }
   };
 
-  if (!permission) {
-    return <View style={styles.container}><Text>Loading...</Text></View>;
+  // Web: scan a barcode from a photo. The system camera opened by a file input
+  // needs no permission prompt, which iOS home-screen apps forget every launch.
+  const decodeBarcodeFromPhoto = async (file: Blob): Promise<string | null> => {
+    const { MultiFormatReader, BarcodeFormat, DecodeHintType, BinaryBitmap, HybridBinarizer, HTMLCanvasElementLuminanceSource } =
+      (await import('@zxing/library')) as typeof import('@zxing/library');
+    const hints = new Map();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E]);
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    const reader = new MultiFormatReader();
+    reader.setHints(hints);
+    const { img, release } = await loadImageFile(file);
+    try {
+      for (const attempt of barcodePhotoAttempts()) {
+        const canvas = drawAttempt(img, attempt);
+        try {
+          const bitmap = new BinaryBitmap(new HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
+          return reader.decode(bitmap).getText();
+        } catch {
+          // not found at this size/rotation; try the next attempt
+        }
+      }
+      return null;
+    } finally {
+      release();
+    }
+  };
+
+  async function handlePhotoPicked(e: { target: HTMLInputElement }) {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    setPhotoMsg(null);
+    setPhotoBusy(true);
+    try {
+      const code = await decodeBarcodeFromPhoto(file);
+      if (code) {
+        // Same path as a live scan, but a re-pick of the same missed code is allowed
+        lastMissRef.current = null;
+        await handleBarCodeScanned({ type: 'ean13', data: code });
+      } else {
+        setPhotoMsg("Couldn't read a barcode in that photo. Get closer and keep it sharp, or type it in.");
+      }
+    } catch {
+      setPhotoMsg("Couldn't read a barcode in that photo. Get closer and keep it sharp, or type it in.");
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
-  if (!permission.granted) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
-        <Text style={[styles.message, { marginBottom: 20, textAlign: 'center', fontSize: 16, fontWeight: '600' }]}>
-          📷 Camera Permission Required
+  const hc = homeColors(isDark);
+  const photoPrimary = webCamFailed || !permission?.granted;
+  // Web only: hidden camera-capture input + the "Scan from photo" button and any message
+  const photoScan = !isWeb ? null : (
+    <View style={{ width: '100%', paddingHorizontal: space.xl, marginTop: space.md, gap: space.sm }}>
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        data-testid="scan-photo-input"
+        style={{ display: 'none' }}
+        onChange={handlePhotoPicked as any}
+      />
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => photoInputRef.current?.click()}
+        disabled={photoBusy}
+        style={{
+          minHeight: TOUCH,
+          borderRadius: radius.md,
+          paddingHorizontal: space.lg,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: photoPrimary ? hc.accent : hc.tonal,
+          opacity: photoBusy ? 0.6 : 1,
+        }}>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: photoPrimary ? hc.onAccent : hc.tonalText }}>
+          {photoBusy ? 'Reading photo…' : '📷 Scan from photo'}
         </Text>
-        <Text style={[styles.message, { marginBottom: 30, textAlign: 'center', fontSize: 14, opacity: 0.7 }]}>
-          HealthFull needs camera access to scan product barcodes and look up nutrition information.
+      </Pressable>
+      {photoMsg && (
+        <Text style={{ fontSize: 14, textAlign: 'center', color: hc.warnText, backgroundColor: hc.warnBg, borderColor: hc.warnBorder, borderWidth: 1, borderRadius: radius.sm, padding: space.md }}>
+          {photoMsg}
         </Text>
-        <Pressable style={[styles.button, { backgroundColor: '#FF3B30', paddingVertical: 14, width: '100%' }]} onPress={requestPermission}>
-          <Text style={[styles.buttonText, { fontSize: 16, fontWeight: 'bold' }]}>✓ Grant Camera Access</Text>
-        </Pressable>
-        <Text style={[styles.message, { marginTop: 20, textAlign: 'center', fontSize: 12, opacity: 0.6 }]}>
-          You can change this later in Settings
-        </Text>
-      </View>
-    );
-  }
+      )}
+    </View>
+  );
 
   const handleBarCodeScanned = async (result: { type: string; data: string }) => {
     // Prevent multiple simultaneous scans (ref is updated synchronously)
@@ -669,6 +746,36 @@ export default function ScanScreen() {
     }
   };
 
+  // Shown instead of the camera until permission is granted. Rendered inside the
+  // main view (not an early return) so the result modals still mount for photo scans.
+  const permissionGate = !permission ? (
+    <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+      <Text style={styles.message}>Loading...</Text>
+    </View>
+  ) : !permission.granted ? (
+    <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
+      <Text style={[styles.message, { marginBottom: 20, textAlign: 'center', fontSize: 16, fontWeight: '600' }]}>
+        📷 Camera Permission Required
+      </Text>
+      <Text style={[styles.message, { marginBottom: 30, textAlign: 'center', fontSize: 14, opacity: 0.7 }]}>
+        HealthFull needs camera access to scan product barcodes and look up nutrition information.
+      </Text>
+      {photoPrimary && photoScan}
+      <Pressable
+        style={[styles.button, { backgroundColor: photoPrimary ? hc.tonal : '#FF3B30', paddingVertical: 14, width: '100%', marginTop: photoPrimary ? space.md : 0 }]}
+        onPress={requestPermission}>
+        <Text style={[styles.buttonText, { fontSize: 16, fontWeight: 'bold', color: photoPrimary ? hc.tonalText : '#fff' }]}>✓ Grant Camera Access</Text>
+      </Pressable>
+      {!photoPrimary && photoScan}
+      <Pressable style={{ minHeight: TOUCH, justifyContent: 'center', marginTop: space.md }} onPress={() => setShowManualEntry(true)}>
+        <Text style={[styles.message, { fontSize: 15, fontWeight: '600' }]}>✏️ Type it in</Text>
+      </Pressable>
+      <Text style={[styles.message, { marginTop: 8, textAlign: 'center', fontSize: 12, opacity: 0.6 }]}>
+        You can change this later in Settings
+      </Text>
+    </View>
+  ) : null;
+
   // What will actually be logged for the entered amount (not per 100)
   const loggedPreview = (() => {
     if (!foodData) return '';
@@ -682,7 +789,9 @@ export default function ScanScreen() {
 
   return (
     <View style={styles.container}>
-      {isWeb ? (
+      {permissionGate ? (
+        permissionGate
+      ) : isWeb ? (
         <View style={styles.webCameraContainer}>
           <video
             ref={videoRef}
@@ -710,6 +819,7 @@ export default function ScanScreen() {
                 <Text style={styles.footerButtonText}>▶ Start Camera</Text>
               </Pressable>
             )}
+            {!loading && photoScan}
             
             
           </View>

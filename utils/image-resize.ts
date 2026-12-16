@@ -47,3 +47,67 @@ export async function resizeImageFileToJpegBase64(
     URL.revokeObjectURL(url);
   }
 }
+
+/** Long side used when decoding a barcode from a phone photo. */
+export const BARCODE_PHOTO_SIDE = 1600;
+
+export interface DecodeAttempt {
+  /** Long-side cap in px; Infinity means full size. */
+  max: number;
+  /** Clockwise rotation in degrees. */
+  rotate: 0 | 90;
+}
+
+/** Barcode-from-photo strategy: downscaled, full size, then rotated 90° (downscaled, then full). */
+export function barcodePhotoAttempts(): DecodeAttempt[] {
+  return [
+    { max: BARCODE_PHOTO_SIDE, rotate: 0 },
+    { max: Infinity, rotate: 0 },
+    { max: BARCODE_PHOTO_SIDE, rotate: 90 },
+    { max: Infinity, rotate: 90 },
+  ];
+}
+
+/** Canvas size for an attempt (rotation swaps width and height). */
+export function attemptSize(width: number, height: number, a: DecodeAttempt) {
+  const fit = fitWithin(width, height, a.max);
+  return a.rotate === 90 ? { width: fit.height, height: fit.width } : fit;
+}
+
+/** Web: load a picked file into an <img>. Caller revokes via the returned `release`. */
+export async function loadImageFile(file: Blob): Promise<{ img: HTMLImageElement; release: () => void }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read that image.'));
+      el.src = url;
+    });
+    return { img, release: () => URL.revokeObjectURL(url) };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+
+/** Web: draw an image onto a white-backed canvas for the given attempt. */
+export function drawAttempt(img: HTMLImageElement, a: DecodeAttempt): HTMLCanvasElement {
+  const { width, height } = attemptSize(img.naturalWidth, img.naturalHeight, a);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not process that image.');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = 'high';
+  if (a.rotate === 90) {
+    ctx.translate(width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, 0, 0, height, width);
+  } else {
+    ctx.drawImage(img, 0, 0, width, height);
+  }
+  return canvas;
+}
