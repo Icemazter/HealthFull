@@ -143,7 +143,7 @@ const step = (msg) => console.log(`✔ ${msg}`);
   await page.getByLabel('Search ingredients').fill('banana');
   await page.getByLabel('Choose Banana').click();
   await page.getByLabel('Amount in g').fill('120');
-  await page.getByText('Snack', { exact: true }).click();
+  await page.getByText('Snack', { exact: true }).last().click(); // the sheet's chip, not a "Snack" meal header on the page behind
   await page.getByText('Log it', { exact: true }).click();
   entries = await storage('food_entries');
   const banana = entries.find((e) => e.name.startsWith('Banana'));

@@ -41,8 +41,6 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginHorizontal: 16,
-    marginTop: 12,
     padding: 14,
     borderRadius: 16,
     backgroundColor: 'rgba(0,102,204,0.07)',

@@ -1,3 +1,4 @@
+import { CheckinReadyCard } from '@/components/checkin/CheckinReadyCard';
 import { DailyStatusCard } from '@/components/home/DailyStatusCard';
 import { ProgressRing } from '@/components/home/ProgressRing';
 import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
@@ -374,6 +375,8 @@ export default function HomeScreen() {
               onLog={() => setShowManualEntry(true)}
               onSaveWeight={saveTodaysWeight}
             />
+
+            <CheckinReadyCard isDark={isDark} refreshKey={refreshKey} />
 
             {backupOverdue && (
               <Pressable

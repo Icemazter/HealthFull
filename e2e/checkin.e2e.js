@@ -111,13 +111,23 @@ const seed = () => {
 
   // ---- 6. Due again; "Not now" snoozes it for a day ------------------------
   await page.clock.setFixedTime(new Date(at(0, 9).getTime() + 7 * DAY));
-  await page.reload({ waitUntil: 'networkidle' });
-  await card.getByText('Ready', { exact: true }).waitFor();
-  await card.getByRole('button', { name: 'Start check-in' }).click();
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  const homeCard = page.getByLabel('Weekly check-in ready, review new targets');
+  await homeCard.waitFor();
+  if (SHOTS) {
+    await page.clock.setSystemTime(new Date(at(0, 9).getTime() + 7 * DAY));
+    await page.waitForTimeout(300);
+    await shot('checkin-home');
+  }
+  await homeCard.click();
+  await sheet.getByText('NEW DAILY TARGETS').waitFor();
   await sheet.getByRole('button', { name: 'Not now' }).click();
   await card.getByText('Ready', { exact: true }).waitFor({ state: 'detached' });
   assert.ok((await storage('checkin_snoozed_until')) > Date.now());
-  step('a week later it is ready again; "Not now" snoozes it');
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  await page.getByLabel("Today's status").waitFor();
+  assert.strictEqual(await homeCard.count(), 0, 'home card hidden while snoozed');
+  step('a week later home shows "check-in ready", which opens it; "Not now" snoozes it everywhere');
 
   // ---- 7. A link opens the sheet directly ----------------------------------
   await page.goto(BASE + '/goals?checkin=' + Date.now(), { waitUntil: 'networkidle' });

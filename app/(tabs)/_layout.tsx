@@ -7,10 +7,14 @@ import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { usePersistedState } from '@/hooks/use-persisted-state';
+import { STORAGE_KEYS } from '@/utils/storage';
 
 export default function TabLayout() {
   const systemColorScheme = useColorScheme();
-  const colorScheme = systemColorScheme ?? 'light';
+  // Follow the app's own light/dark choice (set on the home screen), else the system
+  const [preference] = usePersistedState<'light' | 'dark' | null>(STORAGE_KEYS.DARK_MODE, null);
+  const colorScheme = preference ?? systemColorScheme ?? 'light';
   const isDark = colorScheme === 'dark';
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
