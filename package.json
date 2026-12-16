@@ -11,7 +11,7 @@
     "export:web": "expo export -p web",
     "lint": "expo lint",
     "test": "jest",
-    "e2e": "node e2e/recipes.e2e.js && node e2e/recipe-swipe.e2e.js && node e2e/scan-backup.e2e.js && node e2e/daily-status.e2e.js && node e2e/widget-sync.e2e.js && node e2e/checkin.e2e.js && node e2e/gemini.e2e.js"
+    "e2e": "node e2e/recipes.e2e.js && node e2e/recipe-swipe.e2e.js && node e2e/scan-backup.e2e.js && node e2e/scan-photo.e2e.js && node e2e/daily-status.e2e.js && node e2e/widget-sync.e2e.js && node e2e/checkin.e2e.js && node e2e/gemini.e2e.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
