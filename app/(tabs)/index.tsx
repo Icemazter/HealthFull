@@ -1,4 +1,6 @@
 import { DailyStatusCard } from '@/components/home/DailyStatusCard';
+import { ProgressRing } from '@/components/home/ProgressRing';
+import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
 import { MacroSuggestion } from '@/components/ai/MacroSuggestion';
 import { NaturalLanguageLogger } from '@/components/ai/NaturalLanguageLogger';
 import { PhotoAnalyzer } from '@/components/ai/PhotoAnalyzer';
@@ -6,11 +8,8 @@ import { GroceryList } from '@/components/nutrition/GroceryList';
 import { RecipeEditor, RecipeLogger, RecipesList } from '@/components/recipes';
 import type { RecipeLogData } from '@/components/recipes/RecipeLogger';
 import { ManualEntryModal } from '@/components/scan/ManualEntryModal';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { EditEntryModal } from '@/components/ui/edit-entry-modal';
 import { FoodEntryCard } from '@/components/ui/food-entry-card';
-import { Palette } from '@/constants/theme';
 import { FoodEntry, useFoodManager } from '@/hooks/use-food-manager';
 import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-state';
 import { computeDailyStatus } from '@/utils/daily-status';
@@ -22,10 +21,10 @@ import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIn
 import { ParsedFoodEntry } from '@/utils/openai';
 import { storage, STORAGE_KEYS, TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
-import * as Haptics from 'expo-haptics';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
@@ -37,13 +36,12 @@ const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
 ];
 
 export default function HomeScreen() {
-  const { isDark, toggleTheme } = useAppTheme();
+  const { isDark, colorScheme, toggleTheme } = useAppTheme();
   const foodManager = useFoodManager();
   const { recipes, saveRecipe, deleteRecipe } = useRecipes();
   const [goals, setGoals] = usePersistedState(STORAGE_KEYS.MACRO_GOALS, { calories: 2000, protein: 150, carbs: 200, fat: 65, fiber: 30 });
   const [diabetesMode] = usePersistedState(STORAGE_KEYS.DIABETES_MODE, false);
   const [lastBackupAt] = usePersistedState<number | null>(LAST_BACKUP_KEY, null);
-  const [focusedMacro, setFocusedMacro] = useState<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber'>('calories');
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [showEditEntry, setShowEditEntry] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FoodEntry | null>(null);
@@ -87,12 +85,11 @@ export default function HomeScreen() {
     };
   }, [goals]);
 
-  const macroOptions = useMemo(() => ([
-    { key: 'calories' as const, label: 'Calories', value: foodManager.totals.calories, goal: normalizedGoals.calories, unit: '', suffix: '' },
-    { key: 'protein' as const, label: 'Protein', value: foodManager.totals.protein, goal: normalizedGoals.protein, unit: 'g', suffix: 'g' },
-    { key: 'carbs' as const, label: 'Carbs', value: foodManager.totals.carbs, goal: normalizedGoals.carbs, unit: 'g', suffix: 'g' },
-    { key: 'fat' as const, label: 'Fat', value: foodManager.totals.fat, goal: normalizedGoals.fat, unit: 'g', suffix: 'g' },
-    { key: 'fiber' as const, label: 'Fiber', value: foodManager.totals.fiber ?? 0, goal: normalizedGoals.fiber, unit: 'g', suffix: 'g' },
+  const macroBars = useMemo(() => ([
+    { key: 'protein' as const, label: 'Protein', value: foodManager.totals.protein, goal: normalizedGoals.protein },
+    { key: 'carbs' as const, label: 'Carbs', value: foodManager.totals.carbs, goal: normalizedGoals.carbs },
+    { key: 'fat' as const, label: 'Fat', value: foodManager.totals.fat, goal: normalizedGoals.fat },
+    { key: 'fiber' as const, label: 'Fiber', value: foodManager.totals.fiber ?? 0, goal: normalizedGoals.fiber },
   ]), [foodManager.totals, normalizedGoals]);
 
   // Nudge to back up once there's real history and no backup for 14+ days
@@ -120,13 +117,6 @@ export default function HomeScreen() {
     [weightHistory]
   );
 
-  const focused = macroOptions.find((m) => m.key === focusedMacro) ?? macroOptions[0];
-
-  const percent = useMemo(() => {
-    if (!focused.goal) return 0;
-    return Math.min(Math.round((focused.value / focused.goal) * 100), 999);
-  }, [focused]);
-
   const groupedEntries = useMemo(() => {
     const groups: Record<string, FoodEntry[]> = {};
     foodManager.entries.forEach((entry) => {
@@ -136,7 +126,11 @@ export default function HomeScreen() {
     });
 
     return mealOrder
-      .map((meal) => ({ meal, items: groups[meal] || [] }))
+      .map((meal) => {
+        const items = groups[meal] || [];
+        const kcal = items.reduce((sum, e) => sum + (Number(e.calories) || 0), 0);
+        return { meal, items, kcal };
+      })
       .filter((section) => section.items.length > 0);
   }, [foodManager.entries]);
 
@@ -293,182 +287,283 @@ export default function HomeScreen() {
     [foodManager]
   );
 
+  const c = homeColors(isDark);
+  const { width: windowWidth } = useWindowDimensions();
+  const isNarrow = windowWidth < 360;
+  const isWide = windowWidth >= 600;
+  const ringSize = isNarrow ? 120 : isWide ? 152 : 140;
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const dateLabel = useMemo(() => formatToday(new Date()), [refreshKey]);
+  const themeIcon = colorScheme === 'dark' ? 'weather-night' : colorScheme === 'light' ? 'white-balance-sunny' : 'theme-light-dark';
+  const themeName = colorScheme === 'dark' ? 'Dark' : colorScheme === 'light' ? 'Light' : 'System';
+
+  const kcalEaten = Math.round(foodManager.totals.calories);
+  const kcalGoal = Math.round(normalizedGoals.calories);
+  const kcalLeft = kcalGoal - kcalEaten;
+  const over = kcalGoal > 0 && kcalLeft < 0;
+
+  const secondaryActions = [
+    { key: 'ai', label: 'AI log', a11y: 'AI log: describe what you ate', icon: 'creation' as const, onPress: () => setShowNLLogger(true) },
+    { key: 'photo', label: 'Photo', a11y: 'Photo: log food from a picture', icon: 'camera-outline' as const, onPress: () => setShowPhotoAnalyzer(true) },
+    { key: 'yesterday', label: 'Yesterday', a11y: "Yesterday: copy yesterday's food", icon: 'content-copy' as const, onPress: handleCopyYesterday },
+    { key: 'suggest', label: 'Suggest', a11y: "Suggest: ideas for what's left today", icon: 'lightbulb-on-outline' as const, onPress: () => setShowMacroSuggestion(true) },
+  ];
+
+  const cardStyle = [styles.card, { backgroundColor: c.card, borderColor: c.border }];
+
+  const macroGrid = (
+    <View style={[styles.macroGrid, isWide && styles.macroGridWide]}>
+      {macroBars.map((m) => {
+        const pct = m.goal ? Math.min(m.value / m.goal, 1) : 0;
+        return (
+          <View
+            key={m.key}
+            style={styles.macroCell}
+            accessible
+            accessibilityLabel={`${m.label}: ${Math.round(m.value)} of ${m.goal} g`}>
+            <View style={styles.macroTop}>
+              <Text style={[styles.macroLabel, { color: c.sub }]}>{m.label}</Text>
+              <Text style={[styles.macroValue, { color: c.text }]}>
+                {Math.round(m.value)}
+                <Text style={[styles.macroGoal, { color: c.sub }]}> / {m.goal} g</Text>
+              </Text>
+            </View>
+            <View style={[styles.barTrack, { backgroundColor: c.track }]}>
+              <View style={[styles.barFill, { width: `${pct * 100}%`, backgroundColor: c.macro[m.key] }]} />
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+
   return (
     <>
-      <ScrollView style={[styles.container, isDark && styles.containerDark]}>
-      <ThemedView style={[styles.header, isDark && styles.headerDark, { paddingTop: Math.max(insets.top, 16) }]}>
-        <ThemedText type="title" style={[styles.headerTitle, isDark && styles.headerTitleDark]}>Today's Nutrition</ThemedText>
-        <Pressable style={styles.themeToggle} onPress={toggleTheme}>
-          <Text style={styles.themeToggleIcon}>{isDark ? '🌙' : '☀️'}</Text>
-        </Pressable>
-      </ThemedView>
-
-      <DailyStatusCard
-        status={dailyStatus}
-        isDark={isDark}
-        onLog={() => setShowManualEntry(true)}
-        onSaveWeight={saveTodaysWeight}
-      />
-
-      {backupOverdue && (
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.backupBanner, isDark && styles.backupBannerDark]}
-          onPress={() => router.push('/goals')}>
-          <Text style={[styles.backupBannerText, isDark && styles.backupBannerTextDark]}>
-            {lastBackupAt ? '⚠️ No backup in over 2 weeks.' : '⚠️ Your history has never been backed up.'}{' '}
-            <Text style={styles.backupBannerLink}>Back up in Goals →</Text>
-          </Text>
-        </Pressable>
-      )}
-
-      <ThemedView style={[styles.totalsCard, isDark && styles.totalsCardDark]}>
-        <View style={styles.totalRow}>
-          <View>
-            <Text style={styles.totalLabel}>{focused.label}</Text>
-            <Text style={styles.totalValue}>
-              {`${Math.round(focused.value)}${focused.suffix && ` ${focused.suffix}`} / ${focused.goal || 0}${focused.unit}`}
-            </Text>
-          </View>
-          <Text style={styles.percentageText}>{percent}%</Text>
-        </View>
-        <View style={styles.progressBarContainer}>
-          <View 
-            style={[
-              styles.progressBar,
-              { width: `${Math.min((focused.goal ? (focused.value / focused.goal) * 100 : 0), 100)}%` },
-            ]} 
-          />
-        </View>
-        
-        <View style={styles.macrosRow}>
-          {macroOptions.map((macro) => (
-            <Pressable
-              key={macro.key}
-              style={[styles.macroItem, focusedMacro === macro.key && styles.macroItemActive]}
-              onPress={() => setFocusedMacro(macro.key)}>
-              <Text style={[styles.macroLabel, focusedMacro === macro.key && styles.macroLabelActive]}>{macro.label}</Text>
-              <Text style={[styles.macroValue, focusedMacro === macro.key && styles.macroValueHighlight]}>
-                {Math.round(macro.value)}{macro.unit}
+      <ScrollView
+        style={[styles.container, { backgroundColor: c.bg }]}
+        contentContainerStyle={{
+          paddingTop: Math.max(insets.top, 12) + space.sm,
+          paddingBottom: space.xxl + insets.bottom,
+          paddingLeft: Math.max(insets.left, space.lg),
+          paddingRight: Math.max(insets.right, space.lg),
+        }}>
+        <View style={styles.column}>
+          {/* ---- Header ---- */}
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={[styles.overline, { color: c.sub }]}>Today</Text>
+              <Text accessibilityRole="header" style={[styles.date, isNarrow && styles.dateNarrow, { color: c.text }]}>
+                {dateLabel}
               </Text>
-              <Text style={styles.macroGoal}>/{macro.goal}{macro.unit}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Theme: ${themeName}. Change theme`}
+              onPress={toggleTheme}
+              style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? c.border : c.quiet }]}>
+              <MaterialCommunityIcons name={themeIcon} size={20} color={c.sub} />
             </Pressable>
-          ))}
-        </View>
-      </ThemedView>
+          </View>
 
-      <Pressable
-        style={[styles.scanButton, isDark && styles.scanButtonDark]}
-        onPress={() => router.push('/scan')}>
-        <Text style={styles.scanButtonText}>Scan Barcode</Text>
-      </Pressable>
+          {/* ---- Today at a glance ---- */}
+          <View style={styles.stack}>
+            <DailyStatusCard
+              status={dailyStatus}
+              isDark={isDark}
+              onLog={() => setShowManualEntry(true)}
+              onSaveWeight={saveTodaysWeight}
+            />
 
-      {/* AI Logging Row */}
-      <View style={styles.aiRow}>
-        <Pressable
-          style={[styles.aiBtn, isDark && styles.aiBtnDark]}
-          onPress={() => setShowNLLogger(true)}>
-          <Text style={styles.aiBtnEmoji}>🤖</Text>
-          <Text style={[styles.aiBtnText, isDark && styles.aiBtnTextDark]}>AI Log</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.aiBtn, isDark && styles.aiBtnDark]}
-          onPress={() => setShowPhotoAnalyzer(true)}>
-          <Text style={styles.aiBtnEmoji}>📸</Text>
-          <Text style={[styles.aiBtnText, isDark && styles.aiBtnTextDark]}>Photo</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.aiBtn, isDark && styles.aiBtnDark]}
-          onPress={handleCopyYesterday}>
-          <Text style={styles.aiBtnEmoji}>📋</Text>
-          <Text style={[styles.aiBtnText, isDark && styles.aiBtnTextDark]}>Yesterday</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.aiBtn, isDark && styles.aiBtnDark]}
-          onPress={() => setShowMacroSuggestion(true)}>
-          <Text style={styles.aiBtnEmoji}>🧠</Text>
-          <Text style={[styles.aiBtnText, isDark && styles.aiBtnTextDark]}>Suggest</Text>
-        </Pressable>
-      </View>
-
-      {foodManager.entries.length > 0 && (
-        <Pressable
-          style={[styles.clearButton, isDark && styles.clearButtonDark]}
-          onPress={handleClearToday}>
-          <Text style={[styles.clearButtonText, isDark && styles.clearButtonTextDark]}>Clear Today's Entries</Text>
-        </Pressable>
-      )}
-
-      {/* Favorites Section */}
-      {foodManager.favorites.length > 0 && (
-        <ThemedView style={[styles.favoritesSection, isDark && styles.favoritesSectionDark]}>
-          <Text style={[styles.favoritesTitle, isDark && styles.favoritesTitleDark]}>⭐ Quick Add</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.favoritesScroll}>
-            {foodManager.favorites.map((fav) => (
+            {backupOverdue && (
               <Pressable
-                key={fav.id}
-                style={[styles.favoriteChip, isDark && styles.favoriteChipDark]}
-                onPress={() => foodManager.addFavoriteToday(fav)}>
-                <Text style={styles.favoriteChipName}>{fav.name}</Text>
-                <Text style={styles.favoriteChipCals}>{Math.round(fav.calories)} cal</Text>
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.banner, { backgroundColor: c.warnBg, borderColor: c.warnBorder, opacity: pressed ? 0.85 : 1 }]}
+                onPress={() => router.push('/goals')}>
+                <MaterialCommunityIcons name="shield-alert-outline" size={20} color={c.warnText} />
+                <Text style={[styles.bannerText, { color: c.warnText }]}>
+                  {lastBackupAt ? 'No backup in over 2 weeks.' : 'Your history has never been backed up.'}{' '}
+                  <Text style={styles.bannerLink}>Back up in Goals</Text>
+                </Text>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={c.warnText} />
               </Pressable>
-            ))}
-          </ScrollView>
-        </ThemedView>
-      )}
+            )}
 
-      {/* Recipes Section */}
-      <RecipesList
-        recipes={recipes}
-        isDark={isDark}
-        onEditRecipe={handleEditRecipe}
-        onLogRecipe={setLoggingRecipe}
-        onCreateNew={handleCreateRecipe}
-      />
-      {recipes.length > 0 && (
-        <Pressable
-          style={[styles.groceryBtn, isDark && styles.groceryBtnDark]}
-          onPress={() => setShowGroceryList(true)}>
-          <Text style={[styles.groceryBtnText, isDark && styles.groceryBtnTextDark]}>🛒 Grocery List</Text>
-        </Pressable>
-      )}
-
-      <ThemedView style={styles.listContainer}>
-        <View style={styles.listHeader}>
-          <ThemedText type="subtitle" style={styles.listTitle}>Food Log</ThemedText>
-          <Pressable 
-            style={styles.addEntryButton}
-            onPress={() => setShowManualEntry(true)}>
-            <Text style={styles.addEntryButtonText}>+ Add</Text>
-          </Pressable>
-        </View>
-        {foodManager.entries.length === 0 ? (
-          <Text style={[styles.emptyText, isDark && styles.emptyTextDark]}>No entries yet. Tap "Scan Barcode" to add food.</Text>
-        ) : (
-          groupedEntries.map((section) => (
-            <View key={section.meal} style={styles.mealSection}>
-              <View style={styles.mealHeaderRow}>
-                <Text style={[styles.mealHeader, isDark && styles.mealHeaderDark]}>{section.meal}</Text>
-                <Text style={[styles.mealCount, isDark && styles.mealCountDark]}>{section.items.length} item{section.items.length > 1 ? 's' : ''}</Text>
+            <View style={cardStyle} accessibilityLabel="Today's nutrition">
+              <View style={[styles.heroRow, isWide && styles.heroRowWide]}>
+                <ProgressRing
+                  size={ringSize}
+                  thickness={12}
+                  progress={kcalGoal ? kcalEaten / kcalGoal : 0}
+                  color={over ? c.over : c.ring}
+                  trackColor={c.track}>
+                  <Text style={[styles.heroNumber, { color: over ? c.over : c.text }]}>{Math.abs(kcalLeft)}</Text>
+                  <Text style={[styles.heroCaption, { color: c.sub }]}>{over ? 'kcal over' : 'kcal left'}</Text>
+                </ProgressRing>
+                <View style={styles.heroSide}>
+                  <View style={[styles.heroStats, isWide && styles.heroStatsWide]}>
+                    <View style={isWide && styles.statWide}>
+                      <Text style={[styles.statLabel, { color: c.sub }]}>Eaten</Text>
+                      <Text style={[styles.statValue, { color: c.text }]}>
+                        {kcalEaten}
+                        <Text style={[styles.statUnit, { color: c.sub }]}> kcal</Text>
+                      </Text>
+                    </View>
+                    <View style={[isWide ? styles.statDividerV : styles.statDivider, { backgroundColor: c.border }]} />
+                    <View style={isWide && styles.statWide}>
+                      <Text style={[styles.statLabel, { color: c.sub }]}>Goal</Text>
+                      <Text style={[styles.statValue, { color: c.text }]}>
+                        {kcalGoal}
+                        <Text style={[styles.statUnit, { color: c.sub }]}> kcal</Text>
+                      </Text>
+                    </View>
+                  </View>
+                  {isWide && macroGrid}
+                </View>
               </View>
-              {section.items.map((item) => (
-                <FoodEntryCard
-                  key={item.id}
-                  item={item}
-                  isDark={isDark}
-                  diabetesMode={diabetesMode}
-                  isFavorite={foodManager.isFavorite(item)}
-                  onRemove={handleRemoveEntry}
-                  onToggleFavorite={handleToggleFavorite}
-                  onEdit={handleEditEntry}
-                />
+              {!isWide && macroGrid}
+            </View>
+          </View>
+
+          {/* ---- Log food ---- */}
+          <View style={styles.stack}>
+            <View style={styles.primaryRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Scan barcode"
+                onPress={() => router.push('/scan')}
+                style={({ pressed }) => [styles.primaryButton, { backgroundColor: c.accent, opacity: pressed ? 0.88 : 1 }]}>
+                <MaterialCommunityIcons name="barcode-scan" size={22} color={c.onAccent} />
+                <Text style={[styles.primaryButtonText, { color: c.onAccent }]}>Scan barcode</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="+ Add food by search or by hand"
+                onPress={() => setShowManualEntry(true)}
+                style={({ pressed }) => [styles.addButton, { backgroundColor: c.tonal, opacity: pressed ? 0.8 : 1 }]}>
+                <Text style={[styles.primaryButtonText, { color: c.tonalText }]}>+ Add</Text>
+              </Pressable>
+            </View>
+            <View style={[styles.actionGrid, isNarrow && styles.actionGridNarrow]}>
+              {secondaryActions.map((a) => (
+                <Pressable
+                  key={a.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.a11y}
+                  onPress={a.onPress}
+                  style={({ pressed }) => [
+                    styles.actionTile,
+                    { backgroundColor: pressed ? c.quiet : c.card, borderColor: c.border },
+                  ]}>
+                  <MaterialCommunityIcons name={a.icon} size={22} color={c.accentText} />
+                  <Text style={[styles.actionLabel, isNarrow && styles.actionLabelNarrow, { color: c.text }]} numberOfLines={1}>{a.label}</Text>
+                </Pressable>
               ))}
             </View>
-          ))
-        )}
+          </View>
 
+          {/* ---- Favorites ---- */}
+          {foodManager.favorites.length > 0 && (
+            <View style={styles.stack}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.text }]}>Favorites</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.chipScroll}
+                contentContainerStyle={styles.chipScrollContent}>
+                {foodManager.favorites.map((fav) => (
+                  <Pressable
+                    key={fav.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Quick add ${fav.name}, ${Math.round(fav.calories)} kcal`}
+                    style={({ pressed }) => [styles.chip, { backgroundColor: pressed ? c.quiet : c.card, borderColor: c.border }]}
+                    onPress={() => foodManager.addFavoriteToday(fav)}>
+                    <View style={[styles.chipPlus, { backgroundColor: c.tonal }]}>
+                      <MaterialCommunityIcons name="plus" size={16} color={c.tonalText} />
+                    </View>
+                    <View style={styles.chipText}>
+                      <Text style={[styles.chipName, { color: c.text }]} numberOfLines={1}>{fav.name}</Text>
+                      <Text style={[styles.chipKcal, { color: c.sub }]}>{Math.round(fav.calories)} kcal</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
 
-      </ThemedView>
+          {/* ---- Food log ---- */}
+          <View style={styles.stack}>
+            <View style={styles.sectionHeader}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.text }]}>Food log</Text>
+              {foodManager.entries.length > 0 && (
+                <Text style={[styles.sectionMeta, { color: c.sub }]}>
+                  {foodManager.entries.length} item{foodManager.entries.length > 1 ? 's' : ''}
+                </Text>
+              )}
+            </View>
+            {foodManager.entries.length === 0 ? (
+              <View style={[cardStyle, styles.empty]}>
+                <MaterialCommunityIcons name="food-apple-outline" size={28} color={c.faint} />
+                <Text style={[styles.emptyTitle, { color: c.text }]}>Nothing logged yet today</Text>
+                <Text style={[styles.emptyText, { color: c.sub }]}>Scan a barcode or tap Add to log your first meal.</Text>
+              </View>
+            ) : (
+              groupedEntries.map((section) => (
+                <View key={section.meal} style={[styles.group, { backgroundColor: c.card, borderColor: c.border }]}>
+                  <View style={styles.groupHeader}>
+                    <Text accessibilityRole="header" style={[styles.groupTitle, { color: c.text }]}>{section.meal}</Text>
+                    <Text style={[styles.groupKcal, { color: c.sub }]}>{Math.round(section.kcal)} kcal</Text>
+                  </View>
+                  {section.items.map((item) => (
+                    <FoodEntryCard
+                      key={item.id}
+                      item={item}
+                      divider
+                      isDark={isDark}
+                      diabetesMode={diabetesMode}
+                      isFavorite={foodManager.isFavorite(item)}
+                      onRemove={handleRemoveEntry}
+                      onToggleFavorite={handleToggleFavorite}
+                      onEdit={handleEditEntry}
+                    />
+                  ))}
+                </View>
+              ))
+            )}
+            {foodManager.entries.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleClearToday}
+                style={({ pressed }) => [styles.clearButton, pressed && { opacity: 0.6 }]}>
+                <Text style={[styles.clearButtonText, { color: c.danger }]}>Clear today&apos;s entries</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* ---- Recipes & groceries ---- */}
+          <View style={styles.stack}>
+            <RecipesList
+              recipes={recipes}
+              isDark={isDark}
+              onEditRecipe={handleEditRecipe}
+              onLogRecipe={setLoggingRecipe}
+              onCreateNew={handleCreateRecipe}
+            />
+            {recipes.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.listRow, { backgroundColor: pressed ? c.quiet : c.card, borderColor: c.border }]}
+                onPress={() => setShowGroceryList(true)}>
+                <View style={[styles.listRowIcon, { backgroundColor: c.quiet }]}>
+                  <MaterialCommunityIcons name="cart-outline" size={20} color={c.accentText} />
+                </View>
+                <Text style={[styles.listRowText, { color: c.text }]}>Grocery list</Text>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={c.faint} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+      </ScrollView>
 
       <ManualEntryModal
         visible={showManualEntry}
@@ -485,7 +580,7 @@ export default function HomeScreen() {
             timestamp: Date.now(),
             mealType: entry.mealType,
           };
-          
+
           await foodManager.addEntry(newEntry);
           setShowManualEntry(false);
           setRefreshKey(k => k + 1); // Trigger refresh to show new entry
@@ -572,366 +667,169 @@ export default function HomeScreen() {
         recipes={recipes}
         onClose={() => setShowGroceryList(false)}
       />
-    </ScrollView>
     </>
   );
 }
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Wednesday, 16 Dec" */
+const formatToday = (d: Date) => `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
 const styles = StyleSheet.create({
-  backupBanner: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: '#fff7e6',
+  container: { flex: 1 },
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.xl + space.xs },
+  stack: { gap: space.md },
+
+  // Header
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  headerText: { flex: 1, minWidth: 0 },
+  overline: { fontSize: 13, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  date: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5, marginTop: 2 },
+  dateNarrow: { fontSize: 24 },
+  iconButton: {
+    width: TOUCH,
+    height: TOUCH,
+    borderRadius: TOUCH / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Cards
+  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg + space.xs },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: TOUCH,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#fcd9a0',
   },
-  backupBannerDark: { backgroundColor: '#2a1f0b', borderColor: '#5c4210' },
-  backupBannerText: { fontSize: 14, color: '#8a5300', lineHeight: 20 },
-  backupBannerTextDark: { color: '#fbbf24' },
-  backupBannerLink: { fontWeight: '700', textDecorationLine: 'underline' },
-  container: {
-    flex: 1,
-    backgroundColor: Palette.white,
-    padding: 0,
-  },
-  containerDark: {
-    backgroundColor: '#0a0a0a',
-  },
-  header: {
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: Palette.lightGray,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e5e5',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerDark: {
-    backgroundColor: '#1a1a1a',
-    borderBottomColor: '#333',
-  },
-  headerTitle: {
-    color: Palette.primary,
-    fontWeight: '700',
-    flex: 1,
-  },
-  headerTitleDark: {
-    color: '#60a5fa',
-  },
-  themeToggle: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  themeToggleIcon: {
-    fontSize: 24,
-  },
-  totalsCard: {
-    margin: 16,
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-    backgroundColor: Palette.primary,
-    borderWidth: 0,
-  },
-  totalsCardDark: {
-    backgroundColor: '#1e3a8a',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
-    marginBottom: 4,
-  },
-  totalValue: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: Palette.white,
-  },
-  percentageText: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.9)',
-  },
-  progressBarContainer: {
-    height: 12,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 6,
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-  progressBar: {
-    height: '100%',
-    backgroundColor: Palette.white,
-    borderRadius: 6,
-  },
-  macrosRow: {
+  bannerText: { flex: 1, fontSize: 14, lineHeight: 20 },
+  bannerLink: { fontWeight: '700' },
+
+  // Hero
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  heroRowWide: { gap: space.xxl },
+  heroSide: { flex: 1, minWidth: 0 },
+  heroNumber: { fontSize: 34, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  heroCaption: { fontSize: 13, fontWeight: '600', marginTop: -2 },
+  heroStats: { gap: space.md },
+  heroStatsWide: { flexDirection: 'row', alignItems: 'stretch', gap: space.xl },
+  statWide: { flex: 1 },
+  statDividerV: { width: StyleSheet.hairlineWidth },
+  statLabel: { fontSize: 13, fontWeight: '600' },
+  statValue: { fontSize: 22, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
+  statUnit: { fontSize: 14, fontWeight: '500' },
+  statDivider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  macroGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: 10,
-    columnGap: 12,
-    justifyContent: 'space-between',
+    columnGap: space.xl,
+    rowGap: space.lg,
+    marginTop: space.xl,
   },
-  macroItem: {
-    flexGrow: 1,
-    width: '48%',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 12,
-    borderWidth: 0,
-    marginBottom: 6,
-  },
-  macroItemActive: {
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
-  },
-  macroLabel: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
-    marginBottom: 6,
-    fontWeight: '500',
-  },
-  macroLabelActive: {
-    color: 'rgba(255,255,255,0.95)',
-  },
-  macroValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: Palette.white,
-  },
-  macroValueHighlight: {
-    fontSize: 22,
-    color: '#fbbf24',
-  },
-  macroGoal: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.6)',
-    marginTop: 2,
-  },
-  scanButton: {
-    backgroundColor: Palette.primary,
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  scanButtonDark: {
-    backgroundColor: '#1e3a8a',
-  },
-  scanButtonText: {
-    color: Palette.white,
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  clearButton: {
-    backgroundColor: '#ffe5e5',
-    padding: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#ffcccc',
-  },
-  clearButtonDark: {
-    backgroundColor: '#4a1a1a',
-    borderColor: '#662222',
-  },
-  clearButtonText: {
-    color: Palette.error,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  clearButtonTextDark: {
-    color: '#ff6b6b',
-  },
-  mealSection: {
-    marginBottom: 10,
-  },
-  mealHeaderRow: {
+  macroGridWide: { marginTop: space.xl, columnGap: space.xl },
+  macroCell: { flexGrow: 1, flexBasis: '40%', minWidth: 132, gap: space.sm },
+  macroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.xs },
+  macroLabel: { fontSize: 13, fontWeight: '600' },
+  macroValue: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  macroGoal: { fontWeight: '500' },
+  barTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+
+  // Log food
+  primaryRow: { flexDirection: 'row', gap: space.md },
+  primaryButton: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: radius.md,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 16,
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  mealHeader: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Palette.brown,
-  },
-  mealHeaderDark: {
-    color: '#9ca3af',
-  },
-  mealCount: {
-    fontSize: 13,
-    color: Palette.gray,
-  },
-  mealCountDark: {
-    color: '#6b7280',
-  },
-  favoritesSection: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#fffbf0',
-  },
-  favoritesSectionDark: {
-    backgroundColor: '#3a2a0a',
-  },
-  favoritesTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 12,
-    color: '#333',
-  },
-  favoritesTitleDark: {
-    color: '#ffd700',
-  },
-  favoritesScroll: {
-    marginHorizontal: -12,
-    paddingHorizontal: 12,
-  },
-  favoriteChip: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#ffd700',
     justifyContent: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  addButton: {
+    minHeight: 52,
+    minWidth: 96,
+    borderRadius: radius.md,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.xl,
   },
-  favoriteChipDark: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#ffd700',
-  },
-  favoriteChipName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
-  },
-  favoriteChipCals: {
-    fontSize: 11,
-    color: '#666',
-  },
-  listContainer: {
+  primaryButtonText: { fontSize: 16, fontWeight: '700' },
+  actionGrid: { flexDirection: 'row', gap: space.sm },
+  actionGridNarrow: { gap: 6 },
+  actionTile: {
     flex: 1,
-    paddingBottom: 20,
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    overflow: 'hidden',
+    minWidth: 0,
+    minHeight: 68,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
   },
-  listTitle: {
-    marginBottom: 12,
-    marginLeft: 16,
-    marginTop: 8,
-  },
-  listHeader: {
+  actionLabel: { fontSize: 12, fontWeight: '600' },
+  actionLabelNarrow: { fontSize: 11 },
+
+  // Sections
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  sectionTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  sectionMeta: { fontSize: 14, fontWeight: '500' },
+
+  // Favorites
+  chipScroll: { marginHorizontal: -space.lg },
+  chipScrollContent: { paddingHorizontal: space.lg, gap: space.sm },
+  chip: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+    minHeight: 56,
+    maxWidth: 220,
+    paddingLeft: space.md,
+    paddingRight: space.lg,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  chipPlus: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  chipText: { flexShrink: 1 },
+  chipName: { fontSize: 14, fontWeight: '600' },
+  chipKcal: { fontSize: 12, marginTop: 1 },
+
+  // Food log
+  group: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 12,
+    paddingHorizontal: space.lg,
+    paddingTop: space.md + 2,
+    paddingBottom: space.sm + 2,
   },
-  addEntryButton: {
-    backgroundColor: Palette.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  addEntryButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: Palette.gray,
-    fontSize: 14,
-    marginTop: 24,
-  },
-  emptyTextDark: {
-    color: '#9ca3af',
-  },
-  aiRow: {
+  groupTitle: { fontSize: 15, fontWeight: '700' },
+  groupKcal: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  empty: { alignItems: 'center', gap: space.xs + 2, paddingVertical: space.xl + space.sm },
+  emptyTitle: { fontSize: 16, fontWeight: '700', marginTop: space.xs },
+  emptyText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  clearButton: { alignSelf: 'center', minHeight: TOUCH, paddingHorizontal: space.lg, justifyContent: 'center' },
+  clearButtonText: { fontSize: 14, fontWeight: '600' },
+
+  // Grocery
+  listRow: {
     flexDirection: 'row',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    gap: 8,
-  },
-  aiBtn: {
-    flex: 1,
-    backgroundColor: '#f0f4ff',
-    borderRadius: 12,
-    paddingVertical: 12,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#c7d5f8',
+    gap: space.md,
+    minHeight: 56,
+    paddingLeft: space.md,
+    paddingRight: space.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  aiBtnDark: {
-    backgroundColor: '#1e3a8a22',
-    borderColor: '#3b5fc0',
-  },
-  aiBtnEmoji: {
-    fontSize: 20,
-    marginBottom: 2,
-  },
-  aiBtnText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Palette.primary,
-  },
-  aiBtnTextDark: {
-    color: '#60a5fa',
-  },
-  groceryBtn: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#f0fdf4',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-  },
-  groceryBtnDark: {
-    backgroundColor: '#14532d22',
-    borderColor: '#166534',
-  },
-  groceryBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#16a34a',
-  },
-  groceryBtnTextDark: {
-    color: '#4ade80',
-  },
+  listRowIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  listRowText: { flex: 1, fontSize: 16, fontWeight: '600' },
 });
