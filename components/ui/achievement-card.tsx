@@ -1,4 +1,4 @@
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space } from '@/components/home/theme';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -13,59 +13,39 @@ interface AchievementCardProps {
 }
 
 export const AchievementCard = React.memo(
-  ({
-    emoji,
-    title,
-    description,
-    unlocked,
-    isDark,
-    progress,
-    total,
-  }: AchievementCardProps) => {
-    const percent =
-      progress && total ? Math.round((progress / total) * 100) : 0;
+  ({ emoji, title, description, unlocked, isDark, progress, total }: AchievementCardProps) => {
+    const c = homeColors(isDark);
+    const percent = progress && total ? Math.round((progress / total) * 100) : 0;
 
     return (
       <View
         style={[
           styles.card,
-          isDark && styles.cardDark,
-          unlocked && styles.cardUnlocked,
+          { backgroundColor: c.card, borderColor: c.border },
+          !unlocked && styles.locked,
         ]}>
-        <View
-          style={[
-            styles.emojiContainer,
-            !unlocked && styles.emojiContainerLocked,
-          ]}>
+        <View style={[styles.emojiContainer, { backgroundColor: unlocked ? c.tonal : c.quiet }]}>
           <Text style={styles.emoji}>{emoji}</Text>
         </View>
         <View style={styles.content}>
-          <Text
-            style={[
-              styles.title,
-              isDark && styles.titleDark,
-              unlocked && styles.titleUnlocked,
-            ]}>
-            {title}
-          </Text>
-          <Text style={[styles.description, isDark && styles.descriptionDark]}>
-            {description}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
+              {title}
+            </Text>
+            {unlocked && <Text style={[styles.done, { color: c.accentText }]}>Unlocked</Text>}
+          </View>
+          <Text style={[styles.description, { color: c.sub }]}>{description}</Text>
           {progress !== undefined && total !== undefined && (
-            <View style={styles.progressContainer}>
-              <View
-                style={[
-                  styles.progressBar,
-                  isDark && styles.progressBarDark,
-                ]}>
+            <View style={styles.progressRow}>
+              <View style={[styles.progressBar, { backgroundColor: c.track }]}>
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${Math.min(percent, 100)}%` },
+                    { width: `${Math.min(percent, 100)}%`, backgroundColor: c.accent },
                   ]}
                 />
               </View>
-              <Text style={[styles.progressText, isDark && styles.progressTextDark]}>
+              <Text style={[styles.progressText, { color: c.faint }]}>
                 {progress}/{total}
               </Text>
             </View>
@@ -74,16 +54,13 @@ export const AchievementCard = React.memo(
       </View>
     );
   },
-  (prev, next) => {
-    return (
-      prev.emoji === next.emoji &&
-      prev.title === next.title &&
-      prev.unlocked === next.unlocked &&
-      prev.isDark === next.isDark &&
-      prev.progress === next.progress &&
-      prev.total === next.total
-    );
-  }
+  (prev, next) =>
+    prev.emoji === next.emoji &&
+    prev.title === next.title &&
+    prev.unlocked === next.unlocked &&
+    prev.isDark === next.isDark &&
+    prev.progress === next.progress &&
+    prev.total === next.total
 );
 
 AchievementCard.displayName = 'AchievementCard';
@@ -91,84 +68,22 @@ AchievementCard.displayName = 'AchievementCard';
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    backgroundColor: '#f9fafb',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    marginHorizontal: 16,
-    borderLeftWidth: 4,
-    borderLeftColor: '#e5e7eb',
-    opacity: 0.6,
-  },
-  cardDark: {
-    backgroundColor: '#1e293b',
-    borderLeftColor: '#334155',
-  },
-  cardUnlocked: {
-    opacity: 1,
-    borderLeftColor: Palette.primary,
-    backgroundColor: '#f0f9ff',
-  },
-  emojiContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#e5e7eb',
-    justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    gap: space.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md + 2,
   },
-  emojiContainerLocked: {
-    backgroundColor: '#d1d5db',
-  },
-  emoji: {
-    fontSize: 28,
-  },
-  content: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#6b7280',
-    marginBottom: 2,
-  },
-  titleDark: {
-    color: '#9ca3af',
-  },
-  titleUnlocked: {
-    color: Palette.primary,
-  },
-  description: {
-    fontSize: 12,
-    color: '#9ca3af',
-  },
-  descriptionDark: {
-    color: '#64748b',
-  },
-  progressContainer: {
-    marginTop: 8,
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: '#e5e7eb',
-    borderRadius: 2,
-    marginBottom: 4,
-    overflow: 'hidden',
-  },
-  progressBarDark: {
-    backgroundColor: '#334155',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Palette.primary,
-    borderRadius: 2,
-  },
-  progressText: {
-    fontSize: 11,
-    color: '#9ca3af',
-  },
-  progressTextDark: {
-    color: '#64748b',
-  },
+  locked: { opacity: 0.6 },
+  emojiContainer: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
+  emoji: { fontSize: 24 },
+  content: { flex: 1, minWidth: 0 },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
+  title: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  done: { fontSize: 12, fontWeight: '700' },
+  description: { fontSize: 13, marginTop: 1 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
+  progressBar: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3 },
+  progressText: { fontSize: 12, fontVariant: ['tabular-nums'] },
 });

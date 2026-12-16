@@ -1,6 +1,4 @@
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
 import { useAppTheme } from '@/hooks/use-theme';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
 import { router } from 'expo-router';
@@ -24,7 +22,8 @@ interface WorkoutTemplate {
 
 export default function WorkoutHubScreen() {
   const insets = useSafeAreaInsets();
-  const { isDark, colorScheme, toggleTheme } = useAppTheme();
+  const { isDark } = useAppTheme();
+  const c = homeColors(isDark);
   const [recentRoutines, setRecentRoutines] = useState<Routine[]>([]);
   const [workoutHistory, setWorkoutHistory] = useState<any[]>([]);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
@@ -66,304 +65,129 @@ export default function WorkoutHubScreen() {
     });
   };
 
+  const weekCount = workoutHistory.filter((w) => w.timestamp > Date.now() - 7 * 24 * 60 * 60 * 1000).length;
+  const totalExercises = workoutHistory.reduce((acc, w) => acc + (w.exercises?.length || 0), 0);
+  const card = [styles.card, { backgroundColor: c.card, borderColor: c.border }];
+  const countText = (n: number) => `${n} exercise${n === 1 ? '' : 's'}`;
+
   return (
-    <>
-      <ScrollView style={[styles.container, isDark && styles.containerDark]}>
-      <ThemedView style={[styles.header, isDark && styles.headerDark, { paddingTop: Math.max(insets.top, 16) }]}>
-        <ThemedText type="title" style={[styles.headerTitle, isDark && styles.headerTitleDark]}>Workout Hub</ThemedText>
-        <Pressable style={styles.themeToggle} onPress={toggleTheme}>
-          <Text style={styles.themeToggleIcon}>{colorScheme === 'dark' ? '🌙' : colorScheme === 'light' ? '☀️' : '🌗'}</Text>
-        </Pressable>
-      </ThemedView>
+    <ScrollView
+      style={[styles.container, { backgroundColor: c.bg }]}
+      contentContainerStyle={{
+        paddingTop: Math.max(insets.top, 12) + space.sm,
+        paddingBottom: space.xxl + insets.bottom,
+        paddingLeft: Math.max(insets.left, space.lg),
+        paddingRight: Math.max(insets.right, space.lg),
+      }}>
+      <View style={styles.column}>
+        <View>
+          <Text style={[styles.overline, { color: c.sub }]}>Workouts</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>Activity</Text>
+        </View>
 
-      <View style={styles.content}>
         <Pressable
-          style={[styles.startWorkoutButton, isDark && styles.startWorkoutButtonDark]}
+          style={({ pressed }) => [styles.startButton, { backgroundColor: c.accent }, pressed && styles.pressed]}
           onPress={startEmptyWorkout}>
-          <Text style={styles.startWorkoutText}>Start Empty Workout</Text>
+          <Text style={[styles.startText, { color: c.onAccent }]}>Start empty workout</Text>
         </Pressable>
 
-      {recentRoutines.length > 0 && (
-        <ThemedView style={styles.section}>
-          <ThemedText type="subtitle" style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>
-            Quick Start Routines
-          </ThemedText>
-          {recentRoutines.map((routine) => (
-            <Pressable
-              key={routine.id}
-              style={[styles.routineCard, isDark && styles.routineCardDark]}
-              onPress={() => startRoutine(routine)}>
-              <Text style={[styles.routineName, isDark && styles.routineNameDark]}>{routine.name}</Text>
-              <Text style={[styles.routineDetail, isDark && styles.routineDetailDark]}>
-                {routine.exercises.length} exercises
-              </Text>
-            </Pressable>
-          ))}
-        </ThemedView>
-      )}
-
-      {templates.length > 0 && (
-        <ThemedView style={styles.section}>
-          <ThemedText type="subtitle" style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>
-            💾 Saved Templates
-          </ThemedText>
-          {templates.map((template) => (
-            <View key={template.id} style={styles.templateCard}>
+        {recentRoutines.length > 0 && (
+          <View style={styles.stack}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>Quick start routines</Text>
+            {recentRoutines.map((routine) => (
               <Pressable
-                style={[styles.templateContent, isDark && styles.templateContentDark]}
-                onPress={() => startTemplate(template)}>
-                <Text style={[styles.templateName, isDark && styles.templateNameDark]}>{template.name}</Text>
-                <Text style={[styles.templateDetail, isDark && styles.templateDetailDark]}>
-                  {template.exercises.length} exercises
-                </Text>
+                key={routine.id}
+                style={({ pressed }) => [card, styles.rowCard, pressed && styles.pressed]}
+                onPress={() => startRoutine(routine)}>
+                <Text style={[styles.rowName, { color: c.text }]} numberOfLines={1}>{routine.name}</Text>
+                <Text style={[styles.rowDetail, { color: c.sub }]}>{countText(routine.exercises.length)}</Text>
               </Pressable>
-            </View>
-          ))}
-        </ThemedView>
-      )}
+            ))}
+          </View>
+        )}
 
-      <View style={styles.linksContainer}>
-        <Pressable
-          style={[styles.linkButton, isDark && styles.linkButtonDark]}
-          onPress={() => router.push('/routines')}>
-          <Text style={[styles.linkText, isDark && styles.linkTextDark]}>📋 Manage Routines</Text>
-        </Pressable>
+        {templates.length > 0 && (
+          <View style={styles.stack}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>Saved templates</Text>
+            {templates.map((template) => (
+              <Pressable
+                key={template.id}
+                style={({ pressed }) => [card, styles.rowCard, pressed && styles.pressed]}
+                onPress={() => startTemplate(template)}>
+                <Text style={[styles.rowName, { color: c.text }]} numberOfLines={1}>{template.name}</Text>
+                <Text style={[styles.rowDetail, { color: c.sub }]}>{countText(template.exercises.length)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
-        <Pressable
-          style={[styles.linkButton, isDark && styles.linkButtonDark]}
-          onPress={() => router.push('/history')}>
-          <Text style={[styles.linkText, isDark && styles.linkTextDark]}>📊 Workout History</Text>
-          {workoutHistory.length > 0 && (
-            <Text style={styles.linkBadge}>{workoutHistory.length}</Text>
-          )}
-        </Pressable>
-      </View>
+        <View style={styles.stack}>
+          <Pressable
+            style={({ pressed }) => [card, styles.linkRow, pressed && styles.pressed]}
+            onPress={() => router.push('/routines')}>
+            <Text style={[styles.linkText, { color: c.text }]}>Manage routines</Text>
+            <Text style={[styles.chevron, { color: c.faint }]}>›</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [card, styles.linkRow, pressed && styles.pressed]}
+            onPress={() => router.push('/history')}>
+            <Text style={[styles.linkText, { color: c.text }]}>Workout history</Text>
+            {workoutHistory.length > 0 && (
+              <View style={[styles.badge, { backgroundColor: c.tonal }]}>
+                <Text style={[styles.badgeText, { color: c.tonalText }]}>{workoutHistory.length}</Text>
+              </View>
+            )}
+            <Text style={[styles.chevron, { color: c.faint }]}>›</Text>
+          </Pressable>
+        </View>
 
-      {workoutHistory.length > 0 && (
-        <ThemedView style={[styles.statsCard, isDark && styles.statsCardDark]}>
-          <Text style={[styles.statsTitle, isDark && styles.statsTitleDark]}>This Week</Text>
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>
-                {workoutHistory.filter(w => 
-                  w.timestamp > Date.now() - 7 * 24 * 60 * 60 * 1000
-                ).length}
-              </Text>
-              <Text style={styles.statLabel}>Workouts</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>
-                {workoutHistory.reduce((acc, w) => 
-                  acc + (w.exercises?.length || 0), 0
-                )}
-              </Text>
-              <Text style={styles.statLabel}>Total Exercises</Text>
+        {workoutHistory.length > 0 && (
+          <View style={card}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>This week</Text>
+            <View style={styles.statsRow}>
+              <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+                <Text style={[styles.statValue, { color: c.text }]}>{weekCount}</Text>
+                <Text style={[styles.statLabel, { color: c.sub }]}>Workouts</Text>
+              </View>
+              <View style={[styles.statBox, { backgroundColor: c.quiet }]}>
+                <Text style={[styles.statValue, { color: c.text }]}>{totalExercises}</Text>
+                <Text style={[styles.statLabel, { color: c.sub }]}>Total exercises</Text>
+              </View>
             </View>
           </View>
-        </ThemedView>
-      )}
+        )}
       </View>
     </ScrollView>
-    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Palette.white,
-    padding: 0,
-  },
-  containerDark: {
-    backgroundColor: '#0a0a0a',
-  },
-  header: {
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: Palette.lightGray,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e5e5',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  container: { flex: 1 },
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.xl + space.xs },
+  stack: { gap: space.md },
+  pressed: { opacity: 0.7 },
+  overline: { fontSize: 13, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5, marginTop: 2 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.2 },
+  startButton: {
+    minHeight: TOUCH + 12,
+    borderRadius: radius.lg,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
   },
-  headerDark: {
-    backgroundColor: '#1a1a1a',
-    borderBottomColor: '#333',
-  },
-  headerTitle: {
-    color: Palette.primary,
-    fontWeight: '700',
-    flex: 1,
-  },
-  headerTitleDark: {
-    color: '#60a5fa',
-  },
-  themeToggle: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  themeToggleIcon: {
-    fontSize: 24,
-  },
-  content: {
-    padding: 16,
-  },
-  startWorkoutButton: {
-    backgroundColor: Palette.primary,
-    padding: 20,
-    borderRadius: 16,
-    alignItems: 'center',
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  startWorkoutButtonDark: {
-    backgroundColor: '#1e3a8a',
-  },
-  startWorkoutText: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    marginBottom: 12,
-  },
-  sectionTitleDark: {
-    color: '#60a5fa',
-  },
-  routineCard: {
-    backgroundColor: '#f9f9f9',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  routineCardDark: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#333',
-  },
-  routineName: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  routineNameDark: {
-    color: '#e5e5e5',
-  },
-  routineDetail: {
-    fontSize: 14,
-    color: '#666',
-  },
-  routineDetailDark: {
-    color: '#9ca3af',
-  },
-  templateCard: {
-    marginBottom: 10,
-  },
-  templateContent: {
-    backgroundColor: '#f3f4f6',
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-  },
-  templateContentDark: {
-    backgroundColor: '#2a2a2a',
-    borderColor: '#444',
-  },
-  templateName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  templateNameDark: {
-    color: '#e5e5e5',
-  },
-  templateDetail: {
-    fontSize: 13,
-    color: '#666',
-  },
-  templateDetailDark: {
-    color: '#9ca3af',
-  },
-  linksContainer: {
-    marginBottom: 24,
-    gap: 12,
-  },
-  linkButton: {
-    backgroundColor: '#f0f9ff',
-    padding: 16,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  linkButtonDark: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#333',
-  },
-  linkText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0066cc',
-  },
-  linkTextDark: {
-    color: '#60a5fa',
-  },
-  linkBadge: {
-    backgroundColor: '#0066cc',
-    color: '#fff',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  statsCard: {
-    backgroundColor: '#f0f9ff',
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 24,
-  },
-  statsCardDark: {
-    backgroundColor: '#1a1a1a',
-  },
-  statsTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 16,
-  },
-  statsTitleDark: {
-    color: '#60a5fa',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#0066cc',
-  },
-  statLabel: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
-  },
+  startText: { fontSize: 17, fontWeight: '700' },
+  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg + space.xs },
+  rowCard: { gap: 2 },
+  rowName: { fontSize: 16, fontWeight: '600' },
+  rowDetail: { fontSize: 13 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: TOUCH + 8, paddingVertical: space.md },
+  linkText: { flex: 1, fontSize: 16, fontWeight: '600' },
+  chevron: { fontSize: 24, lineHeight: 26 },
+  badge: { minWidth: 28, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignItems: 'center' },
+  badgeText: { fontSize: 12, fontWeight: '700' },
+  statsRow: { flexDirection: 'row', gap: space.md, marginTop: space.md },
+  statBox: { flex: 1, minWidth: 0, padding: space.lg, borderRadius: radius.md },
+  statValue: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 13, fontWeight: '600', marginTop: 2 },
 });

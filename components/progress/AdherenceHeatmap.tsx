@@ -2,7 +2,7 @@
  * AdherenceHeatmap — a 10-week calendar heatmap showing daily goal adherence.
  * Green = hit goals, Yellow = within 15%, Red = missed, Gray = no data.
  */
-import { Palette } from '@/constants/theme';
+import { homeColors, radius, space } from '@/components/home/theme';
 import { FoodEntry } from '@/hooks/use-food-manager';
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -88,16 +88,16 @@ export function AdherenceHeatmap({ isDark, foodHistory, calorieGoal }: Adherence
     weeks.push(days.slice(i * 7, (i + 1) * 7));
   }
 
-  const bg = isDark ? '#1e293b' : '#f8fafc';
-  const textColor = isDark ? '#f1f5f9' : '#111';
-  const subColor = isDark ? '#64748b' : '#999';
+  const c = homeColors(isDark);
+  const textColor = c.text;
+  const subColor = c.sub;
 
   const hitCount = days.filter((d) => d.status === 'hit').length;
   const totalLogged = days.filter((d) => d.status !== 'empty' && !d.isFuture).length;
 
   return (
-    <View style={[styles.card, { backgroundColor: bg }]}>
-      <Text style={[styles.sectionTitle, { color: textColor }]}>📅 Adherence Heatmap</Text>
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+      <Text style={[styles.sectionTitle, { color: textColor }]}>Adherence Heatmap</Text>
       <Text style={[styles.subtitle, { color: subColor }]}>
         {hitCount}/{totalLogged} days on target (last {WEEKS} weeks)
       </Text>
@@ -124,9 +124,7 @@ export function AdherenceHeatmap({ isDark, foodHistory, calorieGoal }: Adherence
                     {
                       backgroundColor:
                         day.status === 'empty'
-                          ? isDark
-                            ? '#374151'
-                            : '#e5e7eb'
+                          ? c.track
                           : STATUS_COLORS[day.status],
                       opacity: day.isFuture ? 0.3 : 1,
                     },
@@ -158,13 +156,14 @@ const CELL_GAP = 4;
 
 const styles = StyleSheet.create({
   card: {
-    margin: 16,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.lg + space.xs,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
+    letterSpacing: -0.2,
     marginBottom: 4,
   },
   subtitle: {
