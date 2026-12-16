@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, TouchableWithoutFeedback, View } from 'react-native';
-import { scanStyles as styles } from './scan.styles';
+import { scanStyles as styles } from '@/components/scan/scan.styles';
 
 interface NutrientData {
   calories: number;
@@ -26,6 +26,19 @@ interface FoodData {
 }
 
 type VolumeUnit = 'g' | 'ml' | 'dl' | 'tbsp' | 'tsp';
+
+const defaultMealForNow = (): 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' => {
+  const h = new Date().getHours();
+  if (h >= 4 && h < 11) return 'Breakfast';
+  if (h >= 11 && h < 15) return 'Lunch';
+  if (h >= 17 && h < 22) return 'Dinner';
+  return 'Snack';
+};
+
+const toNumber = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) ? n : 0;
+};
 
 export default function ScanScreen() {
   const { isDark } = useAppTheme();
@@ -53,7 +66,13 @@ export default function ScanScreen() {
   const [shimmerAnim] = useState(new Animated.Value(0));
   const [imageLoaded, setImageLoaded] = useState(false);
   const [unitType, setUnitType] = useState<VolumeUnit>('g'); // allow kitchen-friendly units
-  const [mealType, setMealType] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Breakfast');
+  const [mealType, setMealType] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>(defaultMealForNow);
+  const [torchOn, setTorchOn] = useState(false);
+  // Synchronous lock: camera callbacks fire many times per second and React state
+  // updates are async, so a state flag alone lets duplicate scans through.
+  const scanLockRef = useRef(false);
+  // Barcode that just came back "not found", so the camera doesn't loop on it
+  const lastMissRef = useRef<{ code: string; at: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const webScannerRef = useRef<any>(null);
   const webScannerRunningRef = useRef(false);
@@ -64,8 +83,10 @@ export default function ScanScreen() {
 
   const panResponder = React.useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
+      // Only take over for a clear downward drag, so taps, inputs and
+      // scrolling inside the sheet keep working
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_evt, g) => g.dy > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 2,
       onPanResponderMove: Animated.event([null, { dy: panY }], {
         useNativeDriver: false,
       }),
@@ -123,6 +144,7 @@ export default function ScanScreen() {
   // Reset scanned state when screen comes into focus
   useFocusEffect(
     useCallback(() => {
+      scanLockRef.current = false;
       setScanned(false);
       setLoading(false);
       setCameraKey((prev) => prev + 1);
@@ -408,7 +430,7 @@ export default function ScanScreen() {
           (result, err) => {
             if (result) {
               const decodedText = result.getText();
-              if (loading || scanned) return;
+              if (scanLockRef.current) return;
               handleBarCodeScanned({ type: 'ean13', data: decodedText });
               return;
             }
@@ -468,11 +490,15 @@ export default function ScanScreen() {
   }
 
   const handleBarCodeScanned = async (result: { type: string; data: string }) => {
-    // Prevent multiple simultaneous scans
-    if (loading) {
+    // Prevent multiple simultaneous scans (ref is updated synchronously)
+    if (scanLockRef.current) {
       return;
     }
-    
+    const miss = lastMissRef.current;
+    if (miss && miss.code === result.data && Date.now() - miss.at < 8000) {
+      return;
+    }
+    scanLockRef.current = true;
     setScanned(true);
     setLoading(true);
 
@@ -494,9 +520,11 @@ export default function ScanScreen() {
       
       let response;
       try {
-        response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${data}.json`, {
-          signal: controller.signal,
-        });
+        const fields = 'product_name,product_name_en,brands,nutriments,image_front_url,image_url,serving_quantity,categories_tags';
+        response = await fetch(
+          `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(data)}.json?fields=${fields}`,
+          { signal: controller.signal },
+        );
       } catch (fetchError) {
         clearTimeout(timeoutId);
         if (fetchError instanceof Error && fetchError.name === 'AbortError') {
@@ -507,6 +535,7 @@ export default function ScanScreen() {
         } else {
           throw fetchError;
         }
+        scanLockRef.current = false;
         setScanned(false);
         setLoading(false);
         if (isWeb) {
@@ -522,6 +551,7 @@ export default function ScanScreen() {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         }
         await feedback.alert('Error', `Server error (${response.status}). Please try again.`);
+        scanLockRef.current = false;
         setScanned(false);
         setLoading(false);
         if (isWeb) {
@@ -550,22 +580,35 @@ export default function ScanScreen() {
         
         const productUnit = isLiquid ? 'ml' : 'g';
 
+        // Only trust per-100g/ml values; the un-suffixed fields can be per serving.
+        // Many EU products only list energy in kJ, so fall back to converting it.
+        const kcal100 =
+          toNumber(nutrients['energy-kcal_100g']) ||
+          Math.round(toNumber(nutrients['energy-kj_100g'] ?? nutrients['energy_100g']) / 4.184);
+
+        const servingQty = toNumber(product.serving_quantity);
+        const name = [product.product_name || product.product_name_en, product.brands?.split(',')[0]]
+          .filter(Boolean)
+          .join(' · ');
+
         const food: FoodData = {
-          name: product.product_name || 'Unknown Product',
+          name: name || 'Unknown Product',
           nutrients: {
-            calories: nutrients['energy-kcal_100g'] || nutrients['energy-kcal'] || 0,
-            protein: nutrients['proteins_100g'] || nutrients.proteins || 0,
-            carbs: nutrients['carbohydrates_100g'] || nutrients.carbohydrates || 0,
-            fat: nutrients['fat_100g'] || nutrients.fat || 0,
-            fiber: nutrients['fiber_100g'] || nutrients['fibers_100g'] || nutrients.fiber || nutrients.fibers || 0,
+            calories: kcal100,
+            protein: toNumber(nutrients['proteins_100g']),
+            carbs: toNumber(nutrients['carbohydrates_100g']),
+            fat: toNumber(nutrients['fat_100g']),
+            fiber: toNumber(nutrients['fiber_100g'] ?? nutrients['fibers_100g']),
           },
           imageUrl: product.image_front_url || product.image_url,
-          servingSize: product.serving_quantity || 100, // Use API serving size or default to 100
+          servingSize: servingQty > 0 ? servingQty : 100,
           unit: productUnit, // Track if nutrition is per 100g or 100ml
         };
 
         setFoodData(food);
         setServingSize(formatAmount(food.servingSize || 100));
+        // Default the logged amount to one serving instead of a fixed 100
+        setCustomAmount(formatAmount(food.servingSize || 100));
         setUnitType(productUnit); // Set initial unit based on product type
         setShowOptions(true);
       } else {
@@ -573,13 +616,16 @@ export default function ScanScreen() {
         if (!isWeb) {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         }
-        await feedback.alert('Product Not Found', 'Could not find nutrition data for this barcode.');
-        setScanned(false);
+        lastMissRef.current = { code: data, at: Date.now() };
         setLoading(false);
-        // Restart scanning on web
-        if (isWeb) {
-          startBarcodeScanning();
-        }
+        // Offer manual entry instead of a dead end. Scanning stays paused
+        // (lock held) until the user decides.
+        feedback.confirm(
+          'Product Not Found',
+          'This barcode isn\'t in the OpenFoodFacts database. Enter the nutrition label manually?',
+          () => setShowManualEntry(true),
+          () => resumeScanning(),
+        );
       }
     } catch (error) {
       // Error feedback
@@ -587,6 +633,7 @@ export default function ScanScreen() {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       }
       await feedback.alert('Error', 'Failed to fetch product data. Please try again.');
+      scanLockRef.current = false;
       setScanned(false);
       setLoading(false);
       // Restart scanning on web
@@ -619,10 +666,10 @@ export default function ScanScreen() {
           weightInGrams: totalWeight,
         };
         
-        // Pass back with params
-        router.back();
-        // Store temp ingredient data to be picked up by recipe builder
+        // Store temp ingredient data BEFORE navigating back, so the recipe
+        // builder's focus handler finds it when it re-renders
         await storage.set('TEMP_SCANNED_INGREDIENT', ingredient);
+        router.back();
         if (!isWeb) {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
@@ -650,6 +697,7 @@ export default function ScanScreen() {
         }
         
         // Reset state
+        scanLockRef.current = false;
         setScanned(false);
         setLoading(false);
         setShowOptions(false);
@@ -663,6 +711,7 @@ export default function ScanScreen() {
       }
       await feedback.alert('Error', 'Failed to process scanned item.');
       // Reset state on error too
+      scanLockRef.current = false;
       setScanned(false);
       setLoading(false);
     }
@@ -681,20 +730,22 @@ export default function ScanScreen() {
       Haptics.selectionAsync();
     }
     
-    // Convert to grams for storage using kitchen-friendly factors
-    const unitToGramFactor: Record<VolumeUnit, number> = {
-      g: 1,
-      ml: 1,
-      dl: 100,
-      tbsp: 15,
-      tsp: 5,
-    };
-    const amountInGrams = amount * (unitToGramFactor[unitType] ?? 1);
-    
-    saveFood(amountInGrams);
+    // Nutrition is per 100g or per 100ml; convert the entered amount into that
+    // same basis (density-aware for g <-> volume) before scaling.
+    const baseUnit: VolumeUnit = foodData?.unit === 'ml' ? 'ml' : 'g';
+    const amountInBase = parseFloat(convertServingSize(String(amount), unitType, baseUnit));
+
+    saveFood(Number.isFinite(amountInBase) && amountInBase > 0 ? amountInBase : amount);
+  };
+
+  const resumeScanning = () => {
+    scanLockRef.current = false;
+    setScanned(false);
+    if (isWeb) startBarcodeScanning();
   };
 
   const handleCancel = () => {
+    scanLockRef.current = false;
     setScanned(false);
     setLoading(false);
     setShowOptions(false);
@@ -710,6 +761,17 @@ export default function ScanScreen() {
       startBarcodeScanning();
     }
   };
+
+  // What will actually be logged for the entered amount (not per 100)
+  const loggedPreview = (() => {
+    if (!foodData) return '';
+    const amount = parseFloat(customAmount);
+    if (!Number.isFinite(amount) || amount <= 0) return '';
+    const base = parseFloat(convertServingSize(String(amount), unitType, foodData.unit === 'ml' ? 'ml' : 'g'));
+    if (!Number.isFinite(base)) return '';
+    const m = base / 100;
+    return `${Math.round(foodData.nutrients.calories * m)} kcal, ${Math.round(foodData.nutrients.protein * m)}g P`;
+  })();
 
   return (
     <View style={styles.container}>
@@ -751,6 +813,7 @@ export default function ScanScreen() {
             key={cameraKey}
             style={styles.camera}
             facing="back"
+            enableTorch={torchOn}
             barcodeScannerSettings={{
               barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
             }}
@@ -781,6 +844,16 @@ export default function ScanScreen() {
             
             <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 20, marginBottom: 10 }}>
               
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
+                style={[styles.footerButton, styles.footerPrimaryButton, { flex: 1, opacity: torchOn ? 1 : 0.85 }]}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setTorchOn((on) => !on);
+                }}>
+                <Text style={styles.footerButtonText}>{torchOn ? '🔦 Light On' : '🔦 Light'}</Text>
+              </Pressable>
               <Pressable
                 style={[styles.footerButton, styles.footerPrimaryButton, { flex: 1 }]}
                 onPress={() => setShowManualEntry(true)}>
@@ -972,8 +1045,9 @@ export default function ScanScreen() {
                           if (!isWeb) {
                             Haptics.selectionAsync();
                           }
-                            const converted = convertServingSize(servingSize, unitType, unit as 'g' | 'ml' | 'dl' | 'tbsp' | 'tsp');
-                            setServingSize(converted);
+                            const nextUnit = unit as VolumeUnit;
+                            setServingSize(convertServingSize(servingSize, unitType, nextUnit));
+                            setCustomAmount(convertServingSize(customAmount, unitType, nextUnit));
                           setUnitType(unit as 'g' | 'ml' | 'dl' | 'tbsp' | 'tsp');
                         }}>
                         <Text style={[styles.unitButtonText, unitType === unit && styles.unitButtonTextActive]}>
@@ -1015,6 +1089,25 @@ export default function ScanScreen() {
                     />
                     <Text style={styles.servingSizeUnit}>{unitType}</Text>
                   </View>
+                  <View style={[styles.unitSelector, { marginTop: 8 }]}>
+                    {[0.5, 1, 2].map((mult) => {
+                      const total = formatAmount(Math.round((parseFloat(servingSize) || 0) * mult * 10) / 10);
+                      const active = total === formatAmount(customAmount);
+                      return (
+                        <Pressable
+                          key={mult}
+                          style={[styles.unitButton, active && styles.unitButtonActive]}
+                          onPress={() => {
+                            if (!isWeb) Haptics.selectionAsync();
+                            setCustomAmount(total);
+                          }}>
+                          <Text style={[styles.unitButtonText, active && styles.unitButtonTextActive]}>
+                            {mult === 0.5 ? '½' : mult}× serving
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                   <Text style={styles.servingSizeHint}>
                     Total you consumed
                   </Text>
@@ -1033,6 +1126,7 @@ export default function ScanScreen() {
                   {isRecipeMode
                     ? `✓ Add ${customAmount || '100'}${unitType} to Recipe`
                     : `✓ Add ${customAmount || '100'}${unitType}`}
+                  {loggedPreview ? ` · ${loggedPreview}` : ''}
                 </Text>
               </Pressable>
             </Animated.View>
@@ -1074,7 +1168,10 @@ export default function ScanScreen() {
 
       <ManualEntryModal
         visible={showManualEntry}
-        onCancel={() => setShowManualEntry(false)}
+        onCancel={() => {
+          setShowManualEntry(false);
+          if (scanLockRef.current) resumeScanning();
+        }}
         onAdd={async (entry) => {
           setShowManualEntry(false);
           const newEntry = {

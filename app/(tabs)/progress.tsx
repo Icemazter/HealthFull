@@ -4,7 +4,8 @@ import { WeeklyAverages } from '@/components/progress/WeeklyAverages';
 import { Palette } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-theme';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
-import React, { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,9 +33,13 @@ export default function ProgressScreen() {
   const [foodHistory, setFoodHistory] = useState<any[]>([]);
   const [calorieGoal, setCalorieGoal] = useState(2000);
 
-  useEffect(() => {
-    loadProgress();
-  }, []);
+  // Reload whenever the tab gains focus so newly logged food/workouts show up
+  useFocusEffect(
+    useCallback(() => {
+      loadProgress();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+  );
 
   const calculateStreaks = (workoutData: any[]) => {
     if (workoutData.length === 0) return { currentStreak: 0, longestStreak: 0 };
@@ -77,7 +82,8 @@ export default function ProgressScreen() {
       const next = new Date(uniqueDates[i + 1]);
       
       // Days between (should be exactly 1 for consecutive days)
-      const diff = Math.floor((current.getTime() - next.getTime()) / (1000 * 60 * 60 * 24));
+      // round, not floor: across a DST change consecutive days are 23h or 25h apart
+      const diff = Math.round((current.getTime() - next.getTime()) / (1000 * 60 * 60 * 24));
       
       if (diff === 1) {
         tempStreak++;

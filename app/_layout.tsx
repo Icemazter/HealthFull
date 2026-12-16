@@ -35,7 +35,7 @@ export default function RootLayout() {
         />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }
