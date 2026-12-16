@@ -572,6 +572,7 @@ export default function GoalsScreen() {
         isDark={isDark}
         foods={foodEntries}
         weights={weightManager.history}
+        stats={stats}
         calorieGoal={Number(goals.calories) || 0}
         onUseAsGoal={applyTdeeAsGoal}
       />

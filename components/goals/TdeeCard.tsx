@@ -1,5 +1,5 @@
 import { Palette } from '@/constants/theme';
-import { estimateTdee, projectedKgPerWeek, TdeeFoodEntry, TdeeWeightEntry } from '@/utils/tdee';
+import { estimateTdee, projectedKgPerWeek, TdeeBodyStats, TdeeFoodEntry, TdeeWeightEntry } from '@/utils/tdee';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -7,26 +7,41 @@ interface Props {
   isDark: boolean;
   foods: TdeeFoodEntry[];
   weights: TdeeWeightEntry[];
+  stats?: TdeeBodyStats | null;
   calorieGoal: number;
   onUseAsGoal?: (kcal: number) => void;
 }
 
 const signed = (n: number, digits = 2) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
 
-export function TdeeCard({ isDark, foods, weights, calorieGoal, onUseAsGoal }: Props) {
-  const est = useMemo(() => estimateTdee(foods, weights), [foods, weights]);
+export function TdeeCard({ isDark, foods, weights, stats, calorieGoal, onUseAsGoal }: Props) {
+  const est = useMemo(() => estimateTdee(foods, weights, stats), [foods, weights, stats]);
   const sub = [styles.sub, isDark && styles.subDark];
 
   return (
     <View style={[styles.card, isDark && styles.cardDark]}>
       <Text style={[styles.title, isDark && styles.titleDark]}>🔥 Your Real Maintenance</Text>
       <Text style={sub}>
-        Worked out from what you logged and how your weight moved over the last {est.windowDays} days. Unlike a
-        formula, it adapts to your actual body.
+        Worked out from what you log and how your weight trends, weighting recent weeks most. It starts from
+        your body stats and becomes personal as your data builds up.
       </Text>
 
       {est.tdee === null ? (
+        <Text style={[styles.hint, isDark && styles.subDark]}>
+          Fill in Body Stats above for a starting estimate, then log food and weigh in to make it personal.
+        </Text>
+      ) : null}
+
+      {est.basis === 'formula' || est.basis === 'none' ? (
         <>
+          {est.tdee !== null && (
+            <View style={styles.row}>
+              <View style={[styles.box, isDark && styles.boxDark]}>
+                <Text style={[styles.value, { color: Palette.primary }]}>{est.tdee}</Text>
+                <Text style={[styles.label, isDark && styles.subDark]}>kcal/day · formula guess ±{est.plusMinus}</Text>
+              </View>
+            </View>
+          )}
           <View style={[styles.progressBox, isDark && styles.boxDark]}>
             <Text style={[styles.progressLine, isDark && styles.textDark]}>
               📅 Fully logged days: <Text style={styles.bold}>{est.loggedDays}</Text>
@@ -37,8 +52,8 @@ export function TdeeCard({ isDark, foods, weights, calorieGoal, onUseAsGoal }: P
             </Text>
           </View>
           <Text style={[styles.hint, isDark && styles.subDark]}>
-            Still needed: {est.missing.join(', ')}. Weigh yourself in the morning after the toilet, before eating,
-            and log everything you eat, even on bad days.
+            To personalise it: {est.missing.join(', ')}. Weigh yourself in the morning after the toilet, before
+            eating, and log everything you eat, even on bad days.
           </Text>
         </>
       ) : (
@@ -46,7 +61,7 @@ export function TdeeCard({ isDark, foods, weights, calorieGoal, onUseAsGoal }: P
           <View style={styles.row}>
             <View style={[styles.box, isDark && styles.boxDark]}>
               <Text style={[styles.value, { color: Palette.primary }]}>{est.tdee}</Text>
-              <Text style={[styles.label, isDark && styles.subDark]}>kcal/day maintenance</Text>
+              <Text style={[styles.label, isDark && styles.subDark]}>kcal/day maintenance ±{est.plusMinus}</Text>
             </View>
             <View style={[styles.box, isDark && styles.boxDark]}>
               <Text style={[styles.value, isDark && styles.textDark]}>{est.avgIntake}</Text>
@@ -61,15 +76,16 @@ export function TdeeCard({ isDark, foods, weights, calorieGoal, onUseAsGoal }: P
           {calorieGoal > 0 && (
             <Text style={[styles.hint, isDark && styles.subDark]}>
               At your current goal of <Text style={styles.bold}>{calorieGoal} kcal</Text> you&apos;d expect about{' '}
-              <Text style={styles.bold}>{signed(projectedKgPerWeek(calorieGoal, est.tdee))} kg/week</Text>.
+              <Text style={styles.bold}>{signed(projectedKgPerWeek(calorieGoal, est.tdee!))} kg/week</Text>.
             </Text>
           )}
           <Text style={[styles.confidence, isDark && styles.subDark]}>
-            Confidence: {est.confidence}
-            {est.confidence !== 'high' ? ' (gets better with more logged days and weigh-ins)' : ''}
+            Confidence: {est.confidence} · {Math.round(est.dataWeight * 100)}% from your own data
+            {est.formulaTdee ? `, formula alone says ${est.formulaTdee}` : ''}
+            {est.confidence !== 'high' ? '. Sharpens with more logged days and weigh-ins.' : ''}
           </Text>
 
-          {onUseAsGoal && Math.abs(est.tdee - calorieGoal) >= 50 && (
+          {onUseAsGoal && Math.abs(est.tdee! - calorieGoal) >= 50 && (
             <Pressable accessibilityRole="button" style={styles.btn} onPress={() => onUseAsGoal(est.tdee!)}>
               <Text style={styles.btnText}>Set calorie goal to maintenance ({est.tdee})</Text>
             </Pressable>
