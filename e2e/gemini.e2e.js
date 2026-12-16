@@ -95,8 +95,10 @@ const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
   await page.getByLabel('Photo: log food from a picture').click();
   await page.getByText('Choose from library').waitFor();
   await page.locator('input[type=file]:not([capture])').setInputFiles(MEAL);
-  await page.getByText('2 scrambled eggs').waitFor();
+  // "2 scrambled eggs" is already on the home list from step 3, so wait for the request itself
+  for (let i = 0; i < 100 && !requests.some((r) => r.url.includes(':generateContent')); i++) await page.waitForTimeout(100);
   const photoReq = requests.find((r) => r.url.includes(':generateContent'));
+  assert.ok(photoReq, 'photo sent to Gemini');
   const part = JSON.parse(photoReq.body).contents[0].parts[0].inline_data;
   assert.strictEqual(part.mime_type, 'image/jpeg');
   const dims = await page.evaluate(async (b64) => {

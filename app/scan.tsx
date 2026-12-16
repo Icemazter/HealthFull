@@ -418,7 +418,7 @@ export default function ScanScreen() {
   const photoPrimary = webCamFailed || !permission?.granted;
   // Web only: hidden camera-capture input + the "Scan from photo" button and any message
   const photoScan = !isWeb ? null : (
-    <View style={{ width: '100%', paddingHorizontal: space.xl, marginTop: space.md, gap: space.sm }}>
+    <View style={{ width: '100%', paddingHorizontal: permission?.granted ? space.xl : 0, marginTop: space.md, gap: space.sm }}>
       <input
         ref={photoInputRef}
         type="file"
@@ -762,7 +762,7 @@ export default function ScanScreen() {
       </Text>
       {photoPrimary && photoScan}
       <Pressable
-        style={[styles.button, { backgroundColor: photoPrimary ? hc.tonal : '#FF3B30', paddingVertical: 14, width: '100%', marginTop: photoPrimary ? space.md : 0 }]}
+        style={[styles.button, { backgroundColor: photoPrimary ? hc.tonal : '#FF3B30', paddingVertical: 14, width: '100%', alignItems: 'center', borderRadius: radius.md, marginTop: photoPrimary ? space.md : 0 }]}
         onPress={requestPermission}>
         <Text style={[styles.buttonText, { fontSize: 16, fontWeight: 'bold', color: photoPrimary ? hc.tonalText : '#fff' }]}>✓ Grant Camera Access</Text>
       </Pressable>

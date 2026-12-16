@@ -18,7 +18,9 @@ function readSavedPref(): Pref {
 
 export function useAppTheme() {
   const systemColorScheme = useColorScheme();
-  const [colorScheme, setColorScheme, ready] = usePersistedState<Pref>(STORAGE_KEYS.DARK_MODE, null);
+  const [storedScheme, setColorScheme, ready] = usePersistedState<Pref>(STORAGE_KEYS.DARK_MODE, null);
+  // Anything but 'light' / 'dark' (e.g. a hand-edited or old value) means "follow the system"
+  const colorScheme: Pref = storedScheme === 'light' || storedScheme === 'dark' ? storedScheme : null;
 
   // The web page is pre-rendered, so the first render must not depend on the
   // device; right after hydration use the saved choice even before the async
