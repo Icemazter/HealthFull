@@ -31,6 +31,13 @@ export const homeColors = (isDark: boolean) => {
         tonalText: '#a9cdff',
         quiet: '#1b2230',
         danger: '#f87171',
+        // Filled destructive area (swipe to delete): white text on it at 4.5:1+
+        dangerFill: '#dc2626',
+        onDanger: '#ffffff',
+        // Snackbar: a raised surface that stands out from the page
+        snack: '#2a3446',
+        snackText: '#f1f5f9',
+        snackAction: '#9cc8ff',
         star: '#fbbf24',
         warnBg: '#21190b',
         warnBorder: '#4a3712',
@@ -55,6 +62,12 @@ export const homeColors = (isDark: boolean) => {
         tonalText: '#0055aa',
         quiet: '#f1f3f7',
         danger: '#c62828',
+        dangerFill: '#d92d2d',
+        onDanger: '#ffffff',
+        // Snackbar: inverse surface, like iOS/Material toasts
+        snack: '#1e2533',
+        snackText: '#f8fafc',
+        snackAction: '#8cc2ff',
         star: '#e59a00',
         warnBg: '#fff8eb',
         warnBorder: '#f3dcaa',

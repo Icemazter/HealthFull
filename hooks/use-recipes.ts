@@ -53,12 +53,33 @@ export function useRecipes() {
     [write],
   );
 
+  /** Remove by id. Returns what was removed and where, so it can be undone. */
   const deleteRecipe = useCallback(
-    async (recipeId: string) => {
-      await write((list) => list.filter((r) => r.id !== recipeId));
+    async (recipeId: string): Promise<{ recipe: Recipe; index: number } | null> => {
+      let removed: { recipe: Recipe; index: number } | null = null;
+      await write((list) => {
+        const index = list.findIndex((r) => r.id === recipeId);
+        if (index < 0) return list;
+        removed = { recipe: list[index], index };
+        return list.filter((r) => r.id !== recipeId);
+      });
+      return removed;
     },
     [write],
   );
 
-  return { recipes, loading, saveRecipe, deleteRecipe, loadRecipes };
+  /** Undo a delete: put the recipe back unchanged at its old position. */
+  const restoreRecipe = useCallback(
+    async (recipe: Recipe, index: number) => {
+      await write((list) => {
+        if (list.some((r) => r.id === recipe.id)) return list;
+        const next = [...list];
+        next.splice(Math.max(0, Math.min(index, next.length)), 0, recipe);
+        return next;
+      });
+    },
+    [write],
+  );
+
+  return { recipes, loading, saveRecipe, deleteRecipe, restoreRecipe, loadRecipes };
 }
