@@ -1,5 +1,5 @@
 import { Palette } from '@/constants/theme';
-import { ParsedFoodEntry, suggestMealForMacros } from '@/utils/openai';
+import { AiAuth, ParsedFoodEntry, suggestMealForMacros } from '@/utils/ai';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,7 +14,7 @@ import {
 interface MacroSuggestionProps {
   visible: boolean;
   isDark: boolean;
-  apiKey: string;
+  apiKey: AiAuth | null;
   remaining: { calories: number; protein: number; carbs: number; fat: number; fiber: number };
   onAdd: (entries: ParsedFoodEntry[]) => void;
   onCancel: () => void;
@@ -43,7 +43,7 @@ export function MacroSuggestion({
 
   const handleGenerate = async () => {
     if (!apiKey) {
-      setError('No OpenAI API key found. Add your key in Goals → AI Settings.');
+      setError('No AI key yet. Add a free Gemini key (or an OpenAI key) in Goals → AI Settings.');
       return;
     }
     setLoading(true);

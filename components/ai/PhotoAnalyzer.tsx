@@ -1,5 +1,5 @@
 import { Palette } from '@/constants/theme';
-import { ParsedFoodEntry, analyzePhotoFood } from '@/utils/openai';
+import { AiAuth, ParsedFoodEntry, analyzePhotoFood } from '@/utils/ai';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
 import {
@@ -16,7 +16,7 @@ import {
 interface PhotoAnalyzerProps {
   visible: boolean;
   isDark: boolean;
-  apiKey: string;
+  apiKey: AiAuth | null;
   onAdd: (entries: ParsedFoodEntry[]) => void;
   onCancel: () => void;
 }
@@ -49,7 +49,7 @@ export function PhotoAnalyzer({
 
   const handleAnalyze = async (base64: string, mimeType: string) => {
     if (!apiKey) {
-      setError('No OpenAI API key found. Add your key in Goals → AI Settings.');
+      setError('No AI key yet. Add a free Gemini key (or an OpenAI key) in Goals → AI Settings.');
       return;
     }
     setLoading(true);

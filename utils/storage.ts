@@ -120,6 +120,8 @@ export const STORAGE_KEYS = {
   CUSTOM_EXERCISES: 'custom_exercises',
   LAST_INGREDIENT_WEIGHT: 'last_ingredient_weight',
   OPENAI_API_KEY: 'openai_api_key',
+  GEMINI_API_KEY: 'gemini_api_key',
+  AI_PROVIDER: 'ai_provider',
   MACRO_CYCLING: 'macro_cycling',
   DAY_TYPES: 'day_types',
 } as const;

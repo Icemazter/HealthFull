@@ -1,5 +1,5 @@
 import { Palette } from '@/constants/theme';
-import { ParsedFoodEntry, parseNaturalLanguageFood } from '@/utils/openai';
+import { AiAuth, ParsedFoodEntry, parseNaturalLanguageFood } from '@/utils/ai';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,7 +17,7 @@ import {
 interface NaturalLanguageLoggerProps {
   visible: boolean;
   isDark: boolean;
-  apiKey: string;
+  apiKey: AiAuth | null;
   onAdd: (entries: ParsedFoodEntry[]) => void;
   onCancel: () => void;
 }
@@ -52,7 +52,7 @@ export function NaturalLanguageLogger({
     const trimmed = text.trim();
     if (!trimmed) return;
     if (!apiKey) {
-      setError('No OpenAI API key found. Add your key in Goals → AI Settings.');
+      setError('No AI key yet. Add a free Gemini key (or an OpenAI key) in Goals → AI Settings.');
       return;
     }
     setLoading(true);

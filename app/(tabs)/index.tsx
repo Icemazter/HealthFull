@@ -19,7 +19,7 @@ import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
 import { feedback } from '@/utils/feedback';
 import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIngredientGrams } from '@/utils/recipes';
-import { ParsedFoodEntry } from '@/utils/openai';
+import { activeCredential, AiCredential, AiProvider, ParsedFoodEntry } from '@/utils/ai';
 import { storage, STORAGE_KEYS, TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -50,7 +50,7 @@ export default function HomeScreen() {
   const [showPhotoAnalyzer, setShowPhotoAnalyzer] = useState(false);
   const [showMacroSuggestion, setShowMacroSuggestion] = useState(false);
   const [showGroceryList, setShowGroceryList] = useState(false);
-  const [openAIKey, setOpenAIKey] = useState('');
+  const [aiAuth, setAiAuth] = useState<AiCredential | null>(null);
   const insets = useSafeAreaInsets();
 
   const [refreshKey, setRefreshKey] = useState(0);
@@ -67,10 +67,12 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       setRefreshKey(k => k + 1);
-      // Load OpenAI API key when screen is focused
-      storage.get<string>(STORAGE_KEYS.OPENAI_API_KEY).then((key) => {
-        if (key) setOpenAIKey(key);
-      });
+      // Load the AI key (Gemini or OpenAI) when the screen is focused
+      Promise.all([
+        storage.get<AiProvider>(STORAGE_KEYS.AI_PROVIDER),
+        storage.get<string>(STORAGE_KEYS.GEMINI_API_KEY),
+        storage.get<string>(STORAGE_KEYS.OPENAI_API_KEY),
+      ]).then(([provider, geminiKey, openaiKey]) => setAiAuth(activeCredential({ provider, geminiKey, openaiKey })));
     }, [])
   );
 
@@ -603,7 +605,7 @@ export default function HomeScreen() {
       <NaturalLanguageLogger
         visible={showNLLogger}
         isDark={isDark}
-        apiKey={openAIKey}
+        apiKey={aiAuth}
         onAdd={async (entries) => {
           setShowNLLogger(false);
           await handleAIEntries(entries);
@@ -614,7 +616,7 @@ export default function HomeScreen() {
       <PhotoAnalyzer
         visible={showPhotoAnalyzer}
         isDark={isDark}
-        apiKey={openAIKey}
+        apiKey={aiAuth}
         onAdd={async (entries) => {
           setShowPhotoAnalyzer(false);
           await handleAIEntries(entries);
@@ -625,7 +627,7 @@ export default function HomeScreen() {
       <MacroSuggestion
         visible={showMacroSuggestion}
         isDark={isDark}
-        apiKey={openAIKey}
+        apiKey={aiAuth}
         remaining={{
           calories: Math.max(0, normalizedGoals.calories - foodManager.totals.calories),
           protein: Math.max(0, normalizedGoals.protein - foodManager.totals.protein),

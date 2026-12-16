@@ -122,6 +122,7 @@ export function CheckinSheet({ visible, isDark, proposal, plan, onChangePlan, on
                     onPress={() => setGoal(g.id)}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
+              aria-checked={on}
                     accessibilityLabel={`${g.label} weight`}
                   >
                     <Text style={[s.segText, isDark && s.mutedDark, on && s.segTextOn, on && isDark && s.inkDark]}>{g.label}</Text>
@@ -143,6 +144,7 @@ export function CheckinSheet({ visible, isDark, proposal, plan, onChangePlan, on
                         onPress={() => onChangePlan({ ...plan, ratePct: r })}
                         accessibilityRole="radio"
                         accessibilityState={{ checked: on }}
+              aria-checked={on}
                         accessibilityLabel={`${r}% of body weight per week`}
                       >
                         <Text style={[s.chipText, isDark && s.inkDark, on && s.chipTextOn]}>

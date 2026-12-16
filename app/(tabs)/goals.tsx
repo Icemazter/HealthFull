@@ -1,4 +1,5 @@
 import { WeeklyCheckinCard } from '@/components/checkin/WeeklyCheckinCard';
+import { AiSettingsCard } from '@/components/goals/AiSettingsCard';
 import { DataBackupCard } from '@/components/goals/DataBackupCard';
 import { RemindersCard } from '@/components/goals/RemindersCard';
 import { WidgetSyncCard } from '@/components/goals/WidgetSyncCard';
@@ -113,7 +114,6 @@ export default function GoalsScreen() {
   
   const weightManager = useHistoryManager<WeightEntry>(STORAGE_KEYS.WEIGHT_HISTORY);
 
-  const [openAIKey, setOpenAIKey] = usePersistedState<string>(STORAGE_KEYS.OPENAI_API_KEY, '');
   const [macroCycling, setMacroCycling] = usePersistedState<MacroCycling>(
     STORAGE_KEYS.MACRO_CYCLING,
     DEFAULT_MACRO_CYCLING
@@ -705,33 +705,7 @@ export default function GoalsScreen() {
       <RemindersCard isDark={isDark} />
       <DataBackupCard isDark={isDark} />
 
-      {/* AI Settings */}
-      <View style={[styles.card, isDark && styles.cardDark]}>
-        <Text style={[styles.cardTitle, isDark && styles.textDark]}>🤖 AI Settings</Text>
-        <Text style={[styles.activityHint, isDark && styles.activityHintDark]}>
-          Enter your OpenAI API key to enable AI food logging, photo analysis, and smart macro suggestions. Your key is stored locally and never shared.
-        </Text>
-        <View style={styles.inputGroup}>
-          <Text style={[styles.label, isDark && styles.labelDark]}>OpenAI API Key</Text>
-          <TextInput
-            style={[styles.input, isDark && styles.inputDark]}
-            value={openAIKey}
-            onChangeText={setOpenAIKey}
-            placeholder="sk-..."
-            placeholderTextColor={isDark ? '#666' : '#999'}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
-        {openAIKey ? (
-          <Text style={[styles.apiKeyStatus, { color: Palette.success }]}>✅ API key saved</Text>
-        ) : (
-          <Text style={[styles.apiKeyStatus, { color: Palette.gray }]}>
-            Get a key at platform.openai.com
-          </Text>
-        )}
-      </View>
+      <AiSettingsCard isDark={isDark} />
 
       {/* Diabetes Management */}
       <View style={[styles.card, isDark && styles.cardDark]}>

@@ -105,7 +105,7 @@ export function DataBackupCard({ isDark }: { isDark: boolean }) {
           </Pressable>
         )}
       </View>
-      <Text style={[styles.note, isDark && styles.bodyDark]}>Your OpenAI and Hevy API keys are not included.</Text>
+      <Text style={[styles.note, isDark && styles.bodyDark]}>Your AI and Hevy API keys are not included.</Text>
     </View>
   );
 }

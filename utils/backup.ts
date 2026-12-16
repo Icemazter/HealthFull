@@ -15,6 +15,7 @@ export const LAST_BACKUP_KEY = 'last_backup_at';
 // Secrets stay on the device; transient keys are not worth restoring.
 const EXCLUDED_KEYS = new Set<string>([
   STORAGE_KEYS.OPENAI_API_KEY,
+  STORAGE_KEYS.GEMINI_API_KEY,
   STORAGE_KEYS.HEVY_API_KEY,
   'TEMP_SCANNED_INGREDIENT',
   LAST_BACKUP_KEY,
