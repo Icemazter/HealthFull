@@ -6,7 +6,7 @@ import 'react-native-reanimated';
 import { useEffect } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useAppTheme } from '@/hooks/use-theme';
 import { requestPersistentStorage } from '@/utils/backup';
 import { startWidgetSync } from '@/utils/widget-sync';
 
@@ -15,7 +15,19 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  // The app's own light/dark choice (home screen button), else the system
+  const { isDark, ready } = useAppTheme();
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !ready) return;
+    const bg = isDark ? '#0b0f17' : '#f5f6f8';
+    const root = document.documentElement;
+    root.style.backgroundColor = bg;
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg);
+    // The theme is applied: show the app (see app/+html.tsx)
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('hf-boot-dark')));
+  }, [isDark, ready]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && 'serviceWorker' in navigator) {
@@ -31,7 +43,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
@@ -43,7 +55,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 export function usePersistedState<T>(
   key: string,
   defaultValue: T
-): [T, (value: T | ((prev: T) => T)) => Promise<void>] {
+): [T, (value: T | ((prev: T) => T)) => Promise<void>, boolean] {
   const [state, setState] = useState<T>(defaultValue);
   const [loaded, setLoaded] = useState(false);
 
@@ -40,7 +40,7 @@ export function usePersistedState<T>(
     [key]
   );
 
-  return [state, setPersistedState];
+  return [state, setPersistedState, loaded];
 }
 
 export function useHistoryManager<T extends { timestamp: number }>(storageKey: string) {
