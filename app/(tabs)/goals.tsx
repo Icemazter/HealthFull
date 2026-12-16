@@ -1,3 +1,4 @@
+import { WeeklyCheckinCard } from '@/components/checkin/WeeklyCheckinCard';
 import { DataBackupCard } from '@/components/goals/DataBackupCard';
 import { RemindersCard } from '@/components/goals/RemindersCard';
 import { WidgetSyncCard } from '@/components/goals/WidgetSyncCard';
@@ -7,6 +8,8 @@ import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-stat
 import { feedback, validate } from '@/utils/feedback';
 import { parseWeight } from '@/utils/tdee';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
+import { Targets } from '@/utils/checkin';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -118,6 +121,19 @@ export default function GoalsScreen() {
 
   // Food log feeds the adaptive maintenance (TDEE) estimate
   const [foodEntries] = usePersistedState<{ calories: number; timestamp: number }[]>(STORAGE_KEYS.FOOD_ENTRIES, []);
+
+  const { checkin } = useLocalSearchParams<{ checkin?: string }>();
+  const applyCheckin = (t: Targets) => {
+    setGoals((prev) => ({
+      ...prev,
+      calories: String(t.calories),
+      protein: String(t.protein),
+      carbs: String(t.carbs),
+      fat: String(t.fat),
+      fiber: String(t.fiber),
+    }));
+    feedback.success();
+  };
 
   const applyTdeeAsGoal = (kcal: number) => {
     feedback.confirm(
@@ -569,6 +585,17 @@ export default function GoalsScreen() {
           </View>
         )}
       </View>
+
+      {/* Weekly check-in */}
+      <WeeklyCheckinCard
+        isDark={isDark}
+        foods={foodEntries}
+        weights={weightManager.history}
+        stats={stats}
+        goals={goals}
+        onApply={applyCheckin}
+        openKey={typeof checkin === 'string' ? checkin : undefined}
+      />
 
       {/* Adaptive maintenance estimate */}
       <TdeeCard
