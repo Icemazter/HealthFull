@@ -1,5 +1,6 @@
 import { DataBackupCard } from '@/components/goals/DataBackupCard';
 import { RemindersCard } from '@/components/goals/RemindersCard';
+import { WidgetSyncCard } from '@/components/goals/WidgetSyncCard';
 import { TdeeCard } from '@/components/goals/TdeeCard';
 import { Palette } from '@/constants/theme';
 import { useHistoryManager, usePersistedState } from '@/hooks/use-persisted-state';
@@ -658,6 +659,7 @@ export default function GoalsScreen() {
         )}
       </View>
 
+      <WidgetSyncCard isDark={isDark} />
       <RemindersCard isDark={isDark} />
       <DataBackupCard isDark={isDark} />
 

@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { requestPersistentStorage } from '@/utils/backup';
+import { startWidgetSync } from '@/utils/widget-sync';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -23,6 +24,8 @@ export default function RootLayout() {
     }
     // Ask the browser not to evict the local health data
     requestPersistentStorage();
+    // Keep the home-screen widget's summary current (no-op until turned on in Goals)
+    return startWidgetSync();
   }, []);
 
   return (
