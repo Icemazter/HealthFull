@@ -30,6 +30,8 @@ export function PhotoAnalyzer({
   onCancel,
 }: PhotoAnalyzerProps) {
   const [permission, requestPermission] = useCameraPermissions();
+  const cameraInput = useRef<HTMLInputElement | null>(null);
+  const libraryInput = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<CameraView>(null);
   const [loading, setLoading] = useState(false);
   const [parsed, setParsed] = useState<ParsedFoodEntry[]>([]);
@@ -89,6 +91,7 @@ export function PhotoAnalyzer({
 
   const handleWebFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // so picking the same photo again still fires
     if (!file) return;
     setLoading(true);
     setError('');
@@ -142,22 +145,20 @@ export function PhotoAnalyzer({
               ) : Platform.OS === 'web' ? (
                 <View style={styles.webPickerBox}>
                   <Text style={[styles.label, { color: c.sub }]}>Take or upload a photo of your meal.</Text>
-                  {/* @ts-ignore — HTML input on web */}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleWebFilePick as any}
-                    style={{
-                      ...webInputStyle,
-                      border: `1px solid ${c.border}`,
-                      background: c.quiet,
-                      color: c.text,
-                    }}
-                  />
-                  <Text style={[styles.webHint, { color: c.faint }]}>
-                    On mobile, this opens your camera or photo library.
-                  </Text>
+                  <Pressable
+                    onPress={() => cameraInput.current?.click()}
+                    style={({ pressed }) => [styles.btn, { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }]}>
+                    <Text style={[styles.btnText, { color: c.onAccent }]}>📷  Take photo</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => libraryInput.current?.click()}
+                    style={({ pressed }) => [styles.btn, { backgroundColor: c.quiet, opacity: pressed ? 0.85 : 1, marginTop: space.sm }]}>
+                    <Text style={[styles.btnText, { color: c.accentText }]}>Choose from library</Text>
+                  </Pressable>
+                  {/* @ts-ignore — hidden HTML inputs on web */}
+                  <input ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={handleWebFilePick as any} style={{ display: 'none' }} />
+                  {/* @ts-ignore */}
+                  <input ref={libraryInput} type="file" accept="image/*" onChange={handleWebFilePick as any} style={{ display: 'none' }} />
                 </View>
               ) : !permission?.granted ? (
                 <View style={styles.permBox}>
@@ -214,17 +215,6 @@ export function PhotoAnalyzer({
   );
 }
 
-const webInputStyle = {
-  display: 'block',
-  marginTop: 12,
-  marginBottom: 8,
-  padding: '12px 14px',
-  borderRadius: 14,
-  fontSize: 15,
-  cursor: 'pointer',
-  width: '100%',
-  boxSizing: 'border-box' as const,
-};
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },

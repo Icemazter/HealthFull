@@ -89,6 +89,25 @@ const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
   assert.strictEqual(Math.round(entries.reduce((s, e) => s + e.calories, 0)), 372);
   step('AI log parsed by Gemini (key sent in a header) and both items logged: 372 kcal');
 
+  // ---- 4. Photo: a 3000×2000 picture is shrunk and analysed by Gemini -------
+  const MEAL = process.env.MEAL_PNG || '/tmp/claude-0/s/032276296326/scratchpad/meal.png';
+  requests.length = 0;
+  await page.getByLabel('Photo: log food from a picture').click();
+  await page.getByText('Choose from library').waitFor();
+  await page.locator('input[type=file]:not([capture])').setInputFiles(MEAL);
+  await page.getByText('2 scrambled eggs').waitFor();
+  const photoReq = requests.find((r) => r.url.includes(':generateContent'));
+  const part = JSON.parse(photoReq.body).contents[0].parts[0].inline_data;
+  assert.strictEqual(part.mime_type, 'image/jpeg');
+  const dims = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = 'data:image/jpeg;base64,' + b64;
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }, part.data);
+  assert.deepStrictEqual(dims, [1280, 853]);
+  step(`photo sent to Gemini as a ${dims.join('×')} JPEG (${Math.round((part.data.length * 3) / 4 / 1024)} KB) and analysed`);
+
   await browser.close();
   console.log('\nGemini E2E passed');
 })().catch((e) => {

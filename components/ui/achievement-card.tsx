@@ -15,7 +15,7 @@ interface AchievementCardProps {
 export const AchievementCard = React.memo(
   ({ emoji, title, description, unlocked, isDark, progress, total }: AchievementCardProps) => {
     const c = homeColors(isDark);
-    const percent = progress && total ? Math.round((progress / total) * 100) : 0;
+    const percent = progress && total ? Math.min(100, Math.round((progress / total) * 100)) : 0;
 
     return (
       <View
@@ -46,7 +46,7 @@ export const AchievementCard = React.memo(
                 />
               </View>
               <Text style={[styles.progressText, { color: c.faint }]}>
-                {progress}/{total}
+                {Math.min(progress, total)}/{total}
               </Text>
             </View>
           )}
