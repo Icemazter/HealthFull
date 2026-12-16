@@ -682,6 +682,7 @@ export default function HomeScreen() {
           recipe={editor.recipe}
           isNew={editor.isNew}
           isDark={isDark}
+          recipes={recipes}
           openPicker={editor.openPicker}
           onSave={handleSaveRecipe}
           onClose={closeEditor}

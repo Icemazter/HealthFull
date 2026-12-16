@@ -5,6 +5,8 @@ export const BASIC_INGREDIENTS = [
   { name: 'Chicken Breast', calories: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0, defaultWeight: 100 },
   { name: 'Rice (cooked)', calories: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4, defaultWeight: 100 },
   { name: 'Pasta (cooked)', calories: 131, protein: 5, carbs: 25, fat: 1.1, fiber: 1.8, defaultWeight: 100 },
+  { name: 'Pasta (dry)', calories: 359, protein: 13, carbs: 71, fat: 1.5, fiber: 3, defaultWeight: 75 },
+  { name: 'Rice (dry)', calories: 360, protein: 7, carbs: 79, fat: 0.6, fiber: 1.3, defaultWeight: 75 },
   { name: 'Oats', calories: 389, protein: 17, carbs: 66, fat: 7, fiber: 10.6, defaultWeight: 40 },
   { name: 'Broccoli', calories: 34, protein: 2.8, carbs: 7, fat: 0.4, fiber: 2.4, defaultWeight: 100 },
   { name: 'Sweet Potato', calories: 86, protein: 1.6, carbs: 20, fat: 0.1, fiber: 3, defaultWeight: 100 },

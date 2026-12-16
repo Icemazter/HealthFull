@@ -7,11 +7,14 @@ import {
   nutritionPerServing,
   rawWeight,
   Recipe,
+  recipeAsIngredient,
   RecipeIngredient,
   recipeServings,
   recipeTotals,
   setIngredientGrams,
+  usableAsIngredient,
 } from '@/utils/recipes';
+import { PotWeigher } from './PotWeigher';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +27,8 @@ interface Props {
   recipe: Recipe;
   isNew: boolean;
   isDark: boolean;
+  /** All saved recipes: any of them can be an ingredient (e.g. a sauce in a lunchbox) */
+  recipes?: Recipe[];
   /** Open the ingredient picker straight away (e.g. returning from a scan) */
   openPicker?: boolean;
   onSave: (recipe: Recipe) => void;
@@ -38,7 +43,7 @@ const parse = (s: string) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSave, onClose, onDelete, onScanIngredient }: Props) {
+export function RecipeEditor({ visible, recipe, isNew, isDark, recipes = [], openPicker, onSave, onClose, onDelete, onScanIngredient }: Props) {
   const c = recipeColors(isDark);
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Recipe>(recipe);
@@ -62,6 +67,7 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSav
   const per100 = useMemo(() => nutritionPer100Cooked(draft), [draft]);
   const servings = recipeServings(draft);
   const raw = rawWeight(draft);
+  const subRecipes = useMemo(() => usableAsIngredient(recipes, draft.id), [recipes, draft.id]);
 
   const updateIngredients = (ingredients: RecipeIngredient[]) => {
     setDraft((d) => ({
@@ -179,7 +185,7 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSav
           {sorted.length === 0 && (
             <Text style={[styles.hint, { color: c.sub }]}>
               Add what goes in the pot with raw weights. Search basics, reuse foods you&apos;ve scanned, or scan a
-              package.
+              package. For a lunchbox, add your saved sauce or stew by its cooked weight, plus e.g. dry pasta.
             </Text>
           )}
           {sorted.map((ing) => (
@@ -187,6 +193,7 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSav
               <View style={{ flex: 1 }}>
                 <Text style={[styles.ingName, { color: c.text }]} numberOfLines={2}>{ing.name}</Text>
                 <Text style={[styles.ingSub, { color: c.sub }]}>
+                  {ing.recipeId ? '🍲 Your recipe, cooked · ' : ''}
                   {fmt(ing.calories)} kcal · P {fmt(ing.protein, 1)} g
                 </Text>
               </View>
@@ -254,6 +261,13 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSav
               Weigh the finished dish without the pot. Cooking changes weight (water boils off, rice soaks it up), so
               this makes portions you weigh out exact.{raw > 0 ? ` One serving ≈ ${fmt(gramsPerServing(draft))} g.` : ''}
             </Text>
+            <PotWeigher
+              isDark={isDark}
+              onUse={(g) => {
+                changeCooked(fmt(g));
+                feedback.success();
+              }}
+            />
           </View>
 
           {draft.ingredients.length > 0 && (
@@ -280,7 +294,11 @@ export function RecipeEditor({ visible, recipe, isNew, isDark, openPicker, onSav
             title="Add ingredient"
             confirmLabel="Add to recipe"
             closeLabel="Done"
-            onPick={(f) => addIngredient(makeIngredient(f.name, f.per100, f.amount))}
+            recipes={subRecipes}
+            onPick={(f) => {
+              const sub = f.recipeId ? subRecipes.find((r) => r.id === f.recipeId) : undefined;
+              addIngredient(sub ? recipeAsIngredient(sub, f.amount) : makeIngredient(f.name, f.per100, f.amount));
+            }}
             onClose={() => setPicking(false)}
             onScan={() => {
               setPicking(false);

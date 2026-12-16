@@ -116,6 +116,8 @@ export const STORAGE_KEYS = {
   WORKOUT_ROUTINES: 'workout_routines',
   WORKOUT_TEMPLATES: 'workout_templates',
   RECIPES: 'recipes',
+  /** Empty weights of your pots, to get a dish's cooked weight without emptying it */
+  COOKING_POTS: 'cooking_pots',
   HEVY_API_KEY: 'hevy_api_key',
   CUSTOM_EXERCISES: 'custom_exercises',
   LAST_INGREDIENT_WEIGHT: 'last_ingredient_weight',

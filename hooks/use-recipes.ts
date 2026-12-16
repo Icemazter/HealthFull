@@ -1,4 +1,4 @@
-import { normalizeRecipe, Recipe } from '@/utils/recipes';
+import { normalizeRecipe, Recipe, refreshLinkedRecipes } from '@/utils/recipes';
 import { storage, storageEvents, STORAGE_KEYS } from '@/utils/storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -43,11 +43,13 @@ export function useRecipes() {
     await storage.set(STORAGE_KEYS.RECIPES, next);
   }, [apply]);
 
-  /** Insert or update by id. */
+  /** Insert or update by id; recipes made with this one follow its new values. */
   const saveRecipe = useCallback(
     async (recipe: Recipe) => {
       const r = normalizeRecipe({ ...recipe, lastModified: Date.now() });
-      await write((list) => (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]));
+      await write((list) =>
+        refreshLinkedRecipes(list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]),
+      );
       return r;
     },
     [write],

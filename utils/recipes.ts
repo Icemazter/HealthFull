@@ -28,6 +28,11 @@ export interface RecipeIngredient {
   weightInGrams: number; // weight of this ingredient in the recipe
   /** Nutrition per 100 g (source of truth when present) */
   per100?: Nutrients;
+  /**
+   * Set when the ingredient is another of your recipes, weighed cooked
+   * (e.g. 200 g of a meat sauce). Its per100 follows that recipe.
+   */
+  recipeId?: string;
 }
 
 export interface MealPrepIngredient {
@@ -408,4 +413,67 @@ export function normalizeRecipe(recipe: Recipe): Recipe {
   const total = rawWeight(next);
   if (!changed && near(total, recipe.totalWeightInGrams)) return recipe;
   return { ...next, totalWeightInGrams: total };
+}
+
+// ------------------------------------------------- recipes inside recipes ---
+
+/** Does `recipe` use `targetId`, directly or through other recipes? */
+export function recipeUses(list: Recipe[], recipe: Recipe, targetId: string, seen = new Set<string>()): boolean {
+  for (const ing of recipe.ingredients) {
+    if (!ing.recipeId) continue;
+    if (ing.recipeId === targetId) return true;
+    if (seen.has(ing.recipeId)) continue;
+    seen.add(ing.recipeId);
+    const sub = list.find((r) => r.id === ing.recipeId);
+    if (sub && recipeUses(list, sub, targetId, seen)) return true;
+  }
+  return false;
+}
+
+/** Recipes that can go into recipe `recipeId` as an ingredient: not itself, nothing that uses it. */
+export const usableAsIngredient = (list: Recipe[], recipeId: string) =>
+  list.filter((r) => r.id !== recipeId && r.ingredients.length > 0 && !recipeUses(list, r, recipeId));
+
+/** `grams` of a finished recipe (e.g. 200 g of meat sauce) as an ingredient. */
+export function recipeAsIngredient(sub: Recipe, grams: number): RecipeIngredient {
+  return { ...makeIngredient(sub.name, nutritionPer100Cooked(sub), grams), recipeId: sub.id };
+}
+
+const sameNutrients = (a: Nutrients, b?: Nutrients) =>
+  !!b && (Object.keys(ZERO_NUTRIENTS) as (keyof Nutrients)[]).every((k) => Math.abs(a[k] - b[k]) < 0.001);
+
+/**
+ * Keep recipes that use other recipes in step with them: after a sauce gets a
+ * new cooked weight or ingredients, every box made with it updates too.
+ */
+export function refreshLinkedRecipes(list: Recipe[]): Recipe[] {
+  let next = list;
+  for (let pass = 0; pass < 5; pass++) {
+    let changed = false;
+    const current = next;
+    next = current.map((r) => {
+      let touched = false;
+      const ingredients = r.ingredients.map((ing) => {
+        if (!ing.recipeId) return ing;
+        const sub = current.find((x) => x.id === ing.recipeId);
+        if (!sub || sub.ingredients.length === 0) return ing;
+        const per100 = nutritionPer100Cooked(sub);
+        if (sameNutrients(per100, ing.per100) && ing.name === sub.name) return ing;
+        touched = true;
+        return { ...setIngredientGrams({ ...ing, per100 }, ing.weightInGrams), name: sub.name };
+      });
+      if (!touched) return r;
+      changed = true;
+      const mealpreps = r.mealpreps?.map((mp) => ({
+        ...mp,
+        ingredients: mp.ingredients.map((mi) => {
+          const ing = ingredients.find((i) => i.id === mi.ingredientId);
+          return ing?.recipeId ? { ...mi, name: ing.name, ...scaleNutrients(ingredientPer100(ing), mi.weightInGrams / 100) } : mi;
+        }),
+      }));
+      return { ...r, ingredients, ...(mealpreps ? { mealpreps } : {}) };
+    });
+    if (!changed) break;
+  }
+  return next;
 }

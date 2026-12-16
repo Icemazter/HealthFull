@@ -10,7 +10,12 @@ import {
   recipeTotals,
   recipeYieldGrams,
   setIngredientGrams,
+  recipeAsIngredient,
+  recipeUses,
+  refreshLinkedRecipes,
+  usableAsIngredient,
 } from '@/utils/recipes';
+import { rememberPot } from '@/components/recipes/PotWeigher';
 
 const rice = { calories: 360, protein: 7, carbs: 79, fat: 0.6, fiber: 1.3 }; // dry, per 100 g
 const chicken = { calories: 120, protein: 23, carbs: 0, fat: 2.5, fiber: 0 };
@@ -83,5 +88,60 @@ describe('normalizeRecipe (migration)', () => {
   it('leaves current recipes untouched', () => {
     const r = build();
     expect(normalizeRecipe(r)).toBe(r);
+  });
+});
+
+describe('recipes inside recipes (lunchboxes)', () => {
+  const base = (id: string, name: string, ingredients: Recipe['ingredients'], cooked?: number): Recipe => ({
+    id, name, ingredients, totalWeightInGrams: 0, cookedWeightInGrams: cooked, createdAt: 0, lastModified: 0,
+  });
+  // 1000 g raw mince + 400 g tomato = 2,500 + 80 = 2,580 kcal, cooked down to 1000 g
+  const sauce = base('sauce', 'Meat sauce', [
+    makeIngredient('Mince', { calories: 250, protein: 20, carbs: 0, fat: 19, fiber: 0 }, 1000),
+    makeIngredient('Tomato', { calories: 20, protein: 1, carbs: 4, fat: 0, fiber: 1 }, 400),
+  ], 1000);
+  const pasta = { calories: 359, protein: 13, carbs: 71, fat: 1.5, fiber: 3 };
+
+  it('counts grams of a recipe by its cooked weight', () => {
+    const ing = recipeAsIngredient(sauce, 200);
+    expect(ing.recipeId).toBe('sauce');
+    expect(ing.calories).toBeCloseTo(516); // 20 % of 2,580
+    expect(ing.protein).toBeCloseTo(40.8);
+  });
+
+  it('a lunchbox of 200 g sauce + 60 g dry pasta logs as one serving', () => {
+    const box = base('box', 'Pasta box', [recipeAsIngredient(sauce, 200), makeIngredient('Pasta (dry)', pasta, 60)]);
+    expect(nutritionPerServing(box).calories).toBeCloseTo(516 + 215.4);
+  });
+
+  it('boxes follow the sauce when its cooked weight changes', () => {
+    const box = base('box', 'Pasta box', [recipeAsIngredient(sauce, 200), makeIngredient('Pasta (dry)', pasta, 60)]);
+    const thicker = { ...sauce, cookedWeightInGrams: 860 };
+    const [, updated] = refreshLinkedRecipes([thicker, box]);
+    expect(updated.ingredients[0].calories).toBeCloseTo((2580 * 200) / 860);
+    expect(updated.ingredients[0].weightInGrams).toBe(200);
+    expect(updated.ingredients[1]).toBe(box.ingredients[1]);
+    // nothing changed: same objects back
+    const again = refreshLinkedRecipes([thicker, updated]);
+    expect(again[1]).toBe(updated);
+  });
+
+  it('never offers a recipe that would contain itself', () => {
+    const box = base('box', 'Pasta box', [recipeAsIngredient(sauce, 200)]);
+    const list = [sauce, box];
+    expect(usableAsIngredient(list, 'box').map((r) => r.id)).toEqual(['sauce']);
+    expect(usableAsIngredient(list, 'sauce')).toEqual([]); // the box uses the sauce
+    expect(recipeUses(list, box, 'sauce')).toBe(true);
+  });
+});
+
+describe('pots', () => {
+  it('remembers empty pot weights, newest first, by weight', () => {
+    let pots = rememberPot([], 1200, 'Big pot', 1);
+    pots = rememberPot(pots, 800, '', 2);
+    expect(pots.map((p) => [p.name, p.grams])).toEqual([['Pot 2', 800], ['Big pot', 1200]]);
+    pots = rememberPot(pots, 1200, '', 3);
+    expect(pots.map((p) => p.name)).toEqual(['Big pot', 'Pot 2']);
+    expect(pots).toHaveLength(2);
   });
 });

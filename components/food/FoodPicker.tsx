@@ -1,7 +1,7 @@
 import { BASIC_INGREDIENTS } from '@/constants/basic-ingredients';
 import { getFoodLibrary, LibraryFood, rememberFood, searchFoods } from '@/utils/food-library';
 import { feedback } from '@/utils/feedback';
-import { Nutrients, scaleNutrients } from '@/utils/recipes';
+import { gramsPerServing, Nutrients, nutritionPer100Cooked, Recipe, scaleNutrients } from '@/utils/recipes';
 import React, { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { fmt, recipeColors } from '@/components/recipes/theme';
@@ -12,9 +12,12 @@ interface Candidate {
   per100: Nutrients;
   unit: 'g' | 'ml';
   servingSize?: number;
-  source: 'library' | 'basic';
+  source: 'library' | 'basic' | 'recipe';
   lastUsed?: number;
   uses?: number;
+  recipeId?: string;
+  /** Recipes without a cooked weight are counted by raw weight */
+  noCookedWeight?: boolean;
 }
 
 export interface PickedFood {
@@ -24,6 +27,8 @@ export interface PickedFood {
   unit: 'g' | 'ml';
   /** Quick add: per100 holds the totals and amount is 100 */
   quick?: boolean;
+  /** Picked one of your recipes (amount = grams of the finished dish) */
+  recipeId?: string;
 }
 
 interface Props {
@@ -40,6 +45,8 @@ interface Props {
   extra?: ReactNode;
   /** Absolute overlay (inside another modal) instead of filling the parent */
   overlay?: boolean;
+  /** Your recipes, offered by cooked weight (e.g. 200 g of meat sauce) */
+  recipes?: Recipe[];
 }
 
 const BASICS: Candidate[] = BASIC_INGREDIENTS.map((b) => ({
@@ -60,6 +67,18 @@ const fromLibrary = (f: LibraryFood): Candidate => ({
   source: 'library',
   lastUsed: f.lastUsed,
   uses: f.uses,
+});
+
+const fromRecipe = (r: Recipe): Candidate => ({
+  key: `recipe:${r.id}`,
+  name: r.name,
+  per100: nutritionPer100Cooked(r),
+  unit: 'g',
+  servingSize: Math.round(gramsPerServing(r)),
+  source: 'recipe',
+  lastUsed: r.lastModified,
+  recipeId: r.id,
+  noCookedWeight: !(r.cookedWeightInGrams && r.cookedWeightInGrams > 0),
 });
 
 const parse = (s: string) => {
@@ -83,6 +102,7 @@ export function FoodPicker({
   allowQuickAdd = false,
   extra,
   overlay = false,
+  recipes,
 }: Props) {
   const c = recipeColors(isDark);
   const [library, setLibrary] = useState<Candidate[]>([]);
@@ -101,8 +121,9 @@ export function FoodPicker({
     const lib = searchFoods(library, query);
     const libNames = new Set(lib.map((f) => f.name.toLowerCase()));
     const basics = searchFoods(BASICS, query).filter((b) => !libNames.has(b.name.toLowerCase()));
-    return { lib: lib.slice(0, 40), basics };
-  }, [library, query]);
+    const rec = searchFoods((recipes ?? []).map(fromRecipe), query).slice(0, 20);
+    return { lib: lib.slice(0, 40), basics, rec };
+  }, [library, query, recipes]);
 
   const choose = (cand: Candidate) => {
     feedback.selection();
@@ -118,7 +139,7 @@ export function FoodPicker({
     if (!(amount > 0) || amount > 10000) {
       return feedback.alert('Check the amount', `Enter how many ${selected.unit} you use (1-10000).`);
     }
-    onPick({ name: selected.name, per100: selected.per100, amount, unit: selected.unit });
+    onPick({ name: selected.name, per100: selected.per100, amount, unit: selected.unit, recipeId: selected.recipeId });
     if (selected.source === 'library') {
       rememberFood({ name: selected.name, per100: selected.per100, unit: selected.unit, servingSize: selected.servingSize });
     }
@@ -175,6 +196,13 @@ export function FoodPicker({
             Per 100 {selected.unit}: {fmt(selected.per100.calories)} kcal · P {fmt(selected.per100.protein, 1)} · C{' '}
             {fmt(selected.per100.carbs, 1)} · F {fmt(selected.per100.fat, 1)}
           </Text>
+          {selected.source === 'recipe' && (
+            <Text style={[styles.sub, { color: c.sub }]}>
+              {selected.noCookedWeight
+                ? 'Weigh the finished dish. This recipe has no cooked weight yet, so its raw total is used: add the cooked weight to it for accuracy.'
+                : 'Weigh the finished dish, e.g. the sauce you put in the box. Updates when you change the recipe.'}
+            </Text>
+          )}
           <View style={styles.amountRow}>
             <TextInput
               style={[input, styles.amountInput]}
@@ -293,6 +321,7 @@ export function FoodPicker({
         <Text style={[styles.rowName, { color: c.text }]} numberOfLines={1}>{cand.name}</Text>
         <Text style={[styles.rowSub, { color: c.sub }]}>
           {fmt(cand.per100.calories)} kcal · {fmt(cand.per100.protein, 1)} g protein per 100 {cand.unit}
+          {cand.source === 'recipe' ? (cand.noCookedWeight ? ' · no cooked weight yet' : ' cooked') : ''}
         </Text>
       </View>
       <Text style={[styles.plus, { color: c.primary }]}>＋</Text>
@@ -313,7 +342,7 @@ export function FoodPicker({
           style={[input, styles.search]}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search your foods and basics"
+          placeholder={recipes?.length ? 'Search your recipes, foods and basics' : 'Search your foods and basics'}
           placeholderTextColor={c.faint}
           autoCorrect={false}
           clearButtonMode="while-editing"
@@ -337,11 +366,13 @@ export function FoodPicker({
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.listBody} keyboardShouldPersistTaps="handled">
+        {results.rec.length > 0 && <Text style={[styles.section, { color: c.sub }]}>YOUR RECIPES</Text>}
+        {results.rec.map(row)}
         {results.lib.length > 0 && <Text style={[styles.section, { color: c.sub }]}>YOUR FOODS</Text>}
         {results.lib.map(row)}
         {results.basics.length > 0 && <Text style={[styles.section, { color: c.sub }]}>BASICS</Text>}
         {results.basics.map(row)}
-        {results.lib.length === 0 && results.basics.length === 0 && (
+        {results.lib.length === 0 && results.basics.length === 0 && results.rec.length === 0 && (
           <View style={styles.empty}>
             <Text style={{ color: c.sub, textAlign: 'center' }}>No match for “{query}”.</Text>
             <Pressable
