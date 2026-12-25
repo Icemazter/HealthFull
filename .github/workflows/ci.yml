@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Bundling is most of this job: keep Metro's transform cache between runs
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/metro-cache
+          key: metro-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: metro-${{ hashFiles('package-lock.json') }}-
+      - run: npm run export:web
+      - run: npx playwright install --with-deps --only-shell chromium
+      # System-wide: scan-photo runs Python isolated from user packages
+      - run: sudo pip install --break-system-packages pillow
+      - run: npm run e2e

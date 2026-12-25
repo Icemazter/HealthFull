@@ -105,7 +105,7 @@ export function MacroSuggestion({
 
           {!allPositive && (
             <Text style={[styles.label, { color: subColor }]}>
-              🎉 You've already hit your macro goals for today!
+              🎉 You&apos;ve already hit your macro goals for today!
             </Text>
           )}
 

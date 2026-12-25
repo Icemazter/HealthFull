@@ -105,9 +105,13 @@ To learn more about developing your project with Expo, look at the following res
 - This repo already includes Vercel settings (`vercel.json`) so the [Main Website](https://health-full.vercel.app) is built via `npx expo export -p web` and rewrites all routes to `index.html` for SPA navigation.
 - Manual deploy option: `vercel --prebuilt --prod` (after `npm install` and `npm run export:web`) publishes the current `dist/` build without rebuilding it online.
 
-### Continuous deploy (GitHub → Vercel)
+### Continuous deploy
 
-1. Create a Vercel token (https://vercel.com/account/tokens) and add it as `VERCEL_TOKEN` in this repository’s **Settings → Secrets**.
-2. The workflow in `.github/workflows/vercel-deploy.yml` installs dependencies, runs `npm run export:web`, and pushes `dist/` to your Vercel project.
-3. Vercel also needs access to the repository so it can read the workflow-generated `dist/` bundle; the project is linked to `icemazters-projects/health-full`.
-4. Push to `main` (or trigger the workflow manually) and GitHub Actions will run the export + deploy sequence.
+Vercel is connected to this repository and builds it by itself: every push to `main` goes to production and every other branch gets a preview.
+
+## Tests
+
+`.github/workflows/ci.yml` runs all of this on every pull request:
+
+- `npm run typecheck`, `npm run lint` and `npm test`
+- `npm run export:web && npm run e2e`: the browser tests against a production build. Once, first: `npx playwright install chromium` and `pip install pillow`. Add a name to run only some: `npm run e2e -- scan`.

@@ -361,7 +361,7 @@ export const MealPrepCreator = React.memo(function MealPrepCreator({
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>No mealprep boxes yet</Text>
               <Text style={styles.emptySubtext}>
-                Choose how many boxes and tap "Create Boxes" to divide your recipe into portions
+                Choose how many boxes and tap &quot;Create Boxes&quot; to divide your recipe into portions
               </Text>
             </View>
           )}
