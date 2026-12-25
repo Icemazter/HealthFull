@@ -1,6 +1,6 @@
 import { homeColors, space, TOUCH } from '@/components/home/theme';
 import { FoodEntry } from '@/hooks/use-food-manager';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { MaterialCommunityIcons } from '@/components/ui/icon-fonts';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

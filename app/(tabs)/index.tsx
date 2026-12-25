@@ -23,7 +23,7 @@ import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIn
 import { ParsedFoodEntry } from '@/utils/ai';
 import { storage, STORAGE_KEYS, TEMP_SCANNED_INGREDIENT } from '@/utils/storage';
 import { useFocusEffect } from '@react-navigation/native';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { MaterialCommunityIcons } from '@/components/ui/icon-fonts';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
