@@ -18,6 +18,7 @@ import { computeDailyStatus } from '@/utils/daily-status';
 import { LAST_BACKUP_KEY } from '@/utils/backup';
 import { useRecipes } from '@/hooks/use-recipes';
 import { useAppTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import { feedback } from '@/utils/feedback';
 import { addIngredientToRecipe, createNewRecipe, Recipe, RecipeIngredient, setIngredientGrams } from '@/utils/recipes';
 import { ParsedFoodEntry } from '@/utils/ai';
@@ -37,6 +38,10 @@ const mealOrder: Array<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Other'> = [
   'Other',
 ];
 
+// The web page is pre-rendered at build time, so the first render must not
+// depend on the clock: it uses this fixed noon, then the real time takes over.
+const PRERENDER_TIME = new Date(2026, 0, 1, 12).getTime();
+
 export default function HomeScreen() {
   const { isDark, colorScheme, toggleTheme } = useAppTheme();
   const foodManager = useFoodManager();
@@ -55,6 +60,9 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const today = useToday();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const weightHistory = useHistoryManager<{ date: string; weight: string; timestamp: number }>(STORAGE_KEYS.WEIGHT_HISTORY);
 
   // A home-screen web app resumes without a navigation focus: refresh then too
@@ -106,10 +114,10 @@ export default function HomeScreen() {
   }, [foodManager.allEntries, lastBackupAt]);
 
   const dailyStatus = useMemo(
-    () => computeDailyStatus(foodManager.allEntries, weightHistory.history, normalizedGoals),
-    // refreshKey: re-evaluate time-of-day nudges when the app comes back
+    () => computeDailyStatus(foodManager.allEntries, weightHistory.history, normalizedGoals, hydrated ? Date.now() : PRERENDER_TIME),
+    // refreshKey/today: re-evaluate time-of-day nudges when the app comes back
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [foodManager.allEntries, weightHistory.history, normalizedGoals, refreshKey]
+    [foodManager.allEntries, weightHistory.history, normalizedGoals, refreshKey, today, hydrated]
   );
 
   const saveTodaysWeight = useCallback(
@@ -319,7 +327,7 @@ export default function HomeScreen() {
   const ringSize = isNarrow ? 120 : isWide ? 152 : 140;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dateLabel = useMemo(() => formatToday(new Date()), [refreshKey]);
+  const dateLabel = useMemo(() => (hydrated ? formatToday(new Date()) : '\u00a0'), [refreshKey, today, hydrated]);
   const themeIcon = colorScheme === 'dark' ? 'weather-night' : colorScheme === 'light' ? 'white-balance-sunny' : 'theme-light-dark';
   const themeName = colorScheme === 'dark' ? 'Dark' : colorScheme === 'light' ? 'Light' : 'System';
 

@@ -1,7 +1,7 @@
-import { isToday } from '@/utils/date';
 import { STORAGE_KEYS } from '@/utils/storage';
 import { useCallback, useMemo } from 'react';
 import { useHistoryManager, usePersistedState } from './use-persisted-state';
+import { useToday } from './use-today';
 
 export interface FoodEntry {
   id: string;
@@ -22,6 +22,7 @@ export interface WaterLog {
 }
 
 export function useFoodManager() {
+  const today = useToday();
   const foodManager = useHistoryManager<FoodEntry>(STORAGE_KEYS.FOOD_ENTRIES);
   const [favorites, setFavorites] = usePersistedState<FoodEntry[]>(STORAGE_KEYS.FOOD_FAVORITES, []);
   const [waterLog, setWaterLog] = usePersistedState<WaterLog>(
@@ -31,8 +32,8 @@ export function useFoodManager() {
 
   // Filter to today's entries
   const todayEntries = useMemo(() => {
-    return foodManager.history.filter(entry => isToday(entry.timestamp));
-  }, [foodManager.history]);
+    return foodManager.history.filter(entry => new Date(entry.timestamp).toDateString() === today);
+  }, [foodManager.history, today]);
 
   // Calculate totals
   const totals = useMemo(() => {
@@ -76,7 +77,6 @@ export function useFoodManager() {
   );
 
   const clearToday = useCallback(async () => {
-    const entriesToKeep = foodManager.history.filter(entry => !isToday(entry.timestamp));
     // This is a bit hacky but works with our current API
     for (const entry of todayEntries) {
       await foodManager.remove(entry.timestamp);
