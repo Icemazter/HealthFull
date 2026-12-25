@@ -290,7 +290,7 @@ export default function WorkoutScreen() {
               <Text style={styles.restControlText}>Reset</Text>
             </Pressable>
           </View>
-          <Text style={styles.restHint}>Tips: hit Start after a set; you'll get a buzz when time is up.</Text>
+          <Text style={styles.restHint}>Tips: hit Start after a set; you&apos;ll get a buzz when time is up.</Text>
         </View>
         {exercises.map((exercise, exerciseIndex) => {
           const exerciseData = EXERCISES.find(e => e.id === exercise.exerciseId);

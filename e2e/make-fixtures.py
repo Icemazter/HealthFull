@@ -1,6 +1,8 @@
-"""Make a fake-camera video showing an EAN-13 barcode (7310000000010) for the E2E tests.
-Writes barcode.y4m to the current folder. Needs Pillow and ffmpeg."""
-import subprocess
+"""Make the pictures the E2E tests need, in the folder given (default: here):
+barcode.y4m, a fake-camera video of an EAN-13 barcode (7310000000010), and
+meal.png, a 3000x2000 photo stand-in. Needs Pillow."""
+import sys
+from pathlib import Path
 from PIL import Image, ImageDraw
 L=["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"]
 G=["0100111","0110011","0011011","0100001","0011101","0111001","0000101","0010001","0001001","0010111"]
@@ -15,6 +17,8 @@ W,H=1280,720; img=Image.new("RGB",(W,H),"white"); dr=ImageDraw.Draw(img)
 m=6; x0=(W-len(bits)*m)//2
 for i,b in enumerate(bits):
     if b=="1": dr.rectangle([x0+i*m,220,x0+i*m+m-1,500],fill="black")
-img.save("barcode.png")
-subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-loop", "1", "-i", "barcode.png", "-t", "3", "-r", "10", "-pix_fmt", "yuv420p", "barcode.y4m"], check=True)
-print("barcode.y4m for", code)
+out=Path(sys.argv[1] if len(sys.argv)>1 else ".")
+# Three seconds of the same black and white frame (4:2:0, neutral colour planes)
+frame=b"FRAME\n"+img.convert("L").tobytes()+bytes([128])*(W*H//2)
+(out/"barcode.y4m").write_bytes(f"YUV4MPEG2 W{W} H{H} F10:1 Ip A1:1 C420jpeg\n".encode()+frame*30)
+Image.new("RGB",(3000,2000),(120,160,90)).save(out/"meal.png")

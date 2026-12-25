@@ -1,8 +1,7 @@
 /**
  * End-to-end checks for barcode scanning and backup/restore in the web app.
- * Needs the dev server (`npx expo start --web --port 8081`) and a fake camera
- * video of a barcode: `python3 e2e/make-barcode-video.py` then
- *   BARCODE_Y4M=$PWD/barcode.y4m node e2e/scan-backup.e2e.js
+ * Needs a fake camera video of a barcode, which the runner makes:
+ *   npm run e2e -- scan-backup
  */
 const { chromium, devices } = require('playwright');
 const assert = require('assert');

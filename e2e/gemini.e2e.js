@@ -10,6 +10,7 @@ const assert = require('assert');
 
 const BASE = process.env.BASE_URL || 'http://localhost:8081';
 const SHOTS = process.env.SHOTS_DIR;
+if (!process.env.MEAL_PNG) throw new Error('Run with: npm run e2e -- gemini');
 const step = (msg) => console.log(`✔ ${msg}`);
 const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
 
@@ -95,7 +96,7 @@ const KEY = 'AIzaSyTEST-not-a-real-key-000000000000';
   step('AI log parsed by Gemini (key sent in a header) and both items logged: 372 kcal');
 
   // ---- 4. Photo: a 3000×2000 picture is shrunk and analysed by Gemini -------
-  const MEAL = process.env.MEAL_PNG || '/tmp/claude-0/s/032276296326/scratchpad/meal.png';
+  const MEAL = process.env.MEAL_PNG;
   requests.length = 0;
   await page.getByLabel('Photo: log food from a picture').click();
   await page.getByText('Choose from library').waitFor();
