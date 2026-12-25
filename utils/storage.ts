@@ -112,14 +112,13 @@ export const STORAGE_KEYS = {
   DIABETES_MODE: 'diabetes_mode',
   DARK_MODE: 'dark_mode_preference',
   WATER_TODAY: 'water_today',
+  /** Legacy: workouts were removed; saved ones stay on the device and in backups */
   WORKOUT_HISTORY: 'workout_history',
-  WORKOUT_ROUTINES: 'workout_routines',
-  WORKOUT_TEMPLATES: 'workout_templates',
   RECIPES: 'recipes',
   /** Empty weights of your pots, to get a dish's cooked weight without emptying it */
   COOKING_POTS: 'cooking_pots',
+  /** Legacy: no longer used; still listed so backups leave it out */
   HEVY_API_KEY: 'hevy_api_key',
-  CUSTOM_EXERCISES: 'custom_exercises',
   LAST_INGREDIENT_WEIGHT: 'last_ingredient_weight',
   /** Legacy: no longer used; removed from the device on launch, never backed up */
   OPENAI_API_KEY: 'openai_api_key',

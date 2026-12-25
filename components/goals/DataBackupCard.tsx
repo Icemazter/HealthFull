@@ -53,7 +53,7 @@ export function DataBackupCard({ isDark }: { isDark: boolean }) {
     feedback.confirm(
       'Restore backup?',
       `Backup from ${made}\n` +
-        `${s.foodEntries} food entries, ${s.weighIns} weigh-ins, ${s.workouts} workouts, ${s.recipes} recipes` +
+        `${s.foodEntries} food entries, ${s.weighIns} weigh-ins, ${s.recipes} recipes` +
         (s.firstDate ? ` (since ${s.firstDate})` : '') +
         `.\n\nThis replaces the matching data currently in the app.`,
       async () => {
@@ -105,7 +105,7 @@ export function DataBackupCard({ isDark }: { isDark: boolean }) {
           </Pressable>
         )}
       </View>
-      <Text style={[styles.note, isDark && styles.bodyDark]}>Your AI and Hevy API keys are not included.</Text>
+      <Text style={[styles.note, isDark && styles.bodyDark]}>Your AI API key is not included.</Text>
     </View>
   );
 }

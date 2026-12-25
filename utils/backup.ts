@@ -31,7 +31,6 @@ export interface BackupFile {
 export interface BackupSummary {
   foodEntries: number;
   weighIns: number;
-  workouts: number;
   recipes: number;
   firstDate: string | null;
 }
@@ -67,7 +66,6 @@ export function summarizeBackup(data: Record<string, unknown>): BackupSummary {
   return {
     foodEntries: food.length,
     weighIns: arr(STORAGE_KEYS.WEIGHT_HISTORY).length,
-    workouts: arr(STORAGE_KEYS.WORKOUT_HISTORY).length,
     recipes: arr(STORAGE_KEYS.RECIPES).length,
     firstDate: stamps.length ? new Date(Math.min(...stamps)).toLocaleDateString() : null,
   };
