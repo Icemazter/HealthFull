@@ -62,14 +62,6 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
-          name="explore"
-          options={{
-            title: 'Exercise',
-            tabBarLabel: isLargeDevice ? 'Exercise' : '',
-            tabBarIcon: ({ color }) => <IconSymbol size={30} name="figure.run" color={color} />,
-          }}
-        />
-        <Tabs.Screen
           name="goals"
           options={{
             title: 'Goals',

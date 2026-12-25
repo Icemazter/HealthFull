@@ -15,7 +15,7 @@ describe('backup', () => {
   it('parses a valid backup and summarises it', () => {
     const b = parseBackup(JSON.stringify(valid));
     const s = summarizeBackup(b.data);
-    expect(s).toMatchObject({ foodEntries: 2, weighIns: 1, workouts: 0, recipes: 1 });
+    expect(s).toMatchObject({ foodEntries: 2, weighIns: 1, recipes: 1 });
     expect(s.firstDate).toBe(new Date(Date.parse('2026-10-15')).toLocaleDateString());
   });
 
