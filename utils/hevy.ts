@@ -1,108 +1,91 @@
-// Hevy API Service for workout data integration
+/** Hevy workouts, read-only (https://api.hevyapp.com/docs; needs Hevy Pro). */
 
 const HEVY_API_BASE = 'https://api.hevyapp.com/v1';
+/** The API rejects larger pages */
+const PAGE_SIZE = 10;
+const MAX_WORKOUTS = 100;
 
-export interface HevySet {
-  reps: number;
-  weight: number;
-  weightUnit: string;
-  rpe?: number;
-  rir?: number;
-}
-
-export interface HevyExerciseData {
+/** The parts of the API's workout that the app uses */
+export interface HevyApiWorkout {
   id: string;
-  name: string;
-  notes?: string;
-  sets: HevySet[];
-  muscleGroup?: string;
+  start_time: string;
+  end_time?: string | null;
+  description?: string | null;
+  exercises?: {
+    title: string;
+    sets?: { weight_kg?: number | null; reps?: number | null }[];
+  }[];
 }
 
-export interface HevyWorkout {
+export interface HevyWorkoutSession {
   id: string;
-  startTime: string;
-  endTime?: string;
-  exercises: HevyExerciseData[];
+  startTime: number;
+  endTime?: number;
+  exercises: {
+    name: string;
+    sets: { reps: number; weight: number; weightUnit: string }[];
+  }[];
   notes?: string;
+  sourceApp: 'hevy';
 }
 
-interface HevyError {
-  statusCode: number;
-  message: string;
+export function toSession(w: HevyApiWorkout): HevyWorkoutSession {
+  return {
+    id: w.id,
+    startTime: new Date(w.start_time).getTime(),
+    endTime: w.end_time ? new Date(w.end_time).getTime() : undefined,
+    exercises: (w.exercises ?? []).map((e) => ({
+      name: e.title,
+      // Bodyweight and timed sets have no weight or reps
+      sets: (e.sets ?? []).map((s) => ({ reps: s.reps ?? 0, weight: s.weight_kg ?? 0, weightUnit: 'kg' })),
+    })),
+    notes: w.description || undefined,
+    sourceApp: 'hevy',
+  };
+}
+
+/** One entry per workout id (the incoming one wins), newest first. */
+export function mergeSessions(existing: HevyWorkoutSession[], incoming: HevyWorkoutSession[]): HevyWorkoutSession[] {
+  const byId = new Map([...existing, ...incoming].map((w) => [w.id, w]));
+  return [...byId.values()].sort((a, b) => b.startTime - a.startTime);
 }
 
 class HevyService {
   private apiKey: string | null = null;
 
   setApiKey(key: string) {
-    this.apiKey = key;
+    this.apiKey = key || null;
   }
 
-  getApiKey(): string | null {
-    return this.apiKey;
+  hasApiKey(): boolean {
+    return this.apiKey !== null;
   }
 
-  private async request<T>(
-    endpoint: string,
-    options: RequestInit = {}
-  ): Promise<T> {
-    if (!this.apiKey) {
-      throw new Error('Hevy API key not set. Get your key at https://hevy.com/settings?developer');
-    }
-
-    const response = await fetch(`${HEVY_API_BASE}${endpoint}`, {
-      ...options,
-      headers: {
-        'Authorization': `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
+  private async getPage(page: number, pageSize: number, apiKey = this.apiKey) {
+    if (!apiKey) throw new Error('Hevy API key not set. Get your key at https://hevy.com/settings?developer');
+    const response = await fetch(`${HEVY_API_BASE}/workouts?page=${page}&pageSize=${pageSize}`, {
+      headers: { 'api-key': apiKey },
     });
+    if (!response.ok) throw new Error(`Hevy API error (HTTP ${response.status})`);
+    return (await response.json()) as { page_count?: number; workouts?: HevyApiWorkout[] };
+  }
 
-    if (!response.ok) {
-      const error: HevyError = await response.json().catch(() => ({
-        statusCode: response.status,
-        message: response.statusText,
-      }));
-      throw new Error(`Hevy API Error: ${error.message}`);
+  /** The latest workouts, newest first; stops at the first page with nothing new. */
+  async getLatest(knownIds: Set<string> = new Set()): Promise<HevyWorkoutSession[]> {
+    const found: HevyWorkoutSession[] = [];
+    for (let page = 1; found.length < MAX_WORKOUTS; page++) {
+      const { workouts = [], page_count = 1 } = await this.getPage(page, PAGE_SIZE);
+      found.push(...workouts.map(toSession));
+      if (page >= page_count || !workouts.some((w) => !knownIds.has(w.id))) break;
     }
-
-    return response.json();
-  }
-
-  async getWorkouts(limit: number = 100): Promise<HevyWorkout[]> {
-    const response = await this.request<{ workouts: HevyWorkout[] }>(
-      `/workouts?limit=${limit}`
-    );
-    return response.workouts || [];
-  }
-
-  async getWorkoutsSince(timestamp: number): Promise<HevyWorkout[]> {
-    // Convert timestamp to ISO string
-    const date = new Date(timestamp).toISOString();
-    const response = await this.request<{ workouts: HevyWorkout[] }>(
-      `/workouts?startDate=${date}`
-    );
-    return response.workouts || [];
-  }
-
-  async getExerciseHistory(exerciseName: string): Promise<any> {
-    const response = await this.request<any>(
-      `/exercises?name=${encodeURIComponent(exerciseName)}`
-    );
-    return response;
+    return found;
   }
 
   async validateApiKey(key: string): Promise<boolean> {
-    const originalKey = this.apiKey;
     try {
-      this.apiKey = key;
-      
-      // Test with a simple request
-      await this.request('/workouts?limit=1');
+      await this.getPage(1, 1, key);
       return true;
-    } catch (error) {
-      this.apiKey = originalKey;
+    } catch {
       return false;
     }
   }
