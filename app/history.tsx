@@ -1,5 +1,5 @@
 import { HevyWorkoutCard } from '@/components/hevy/hevy-workout-card';
-import { EXERCISES, MUSCLE_COLORS } from '@/constants/exercises';
+import { EXERCISES, MUSCLE_COLORS, type Exercise } from '@/constants/exercises';
 import { useHevyWorkouts } from '@/hooks/use-hevy-workouts';
 import { useAppTheme } from '@/hooks/use-theme';
 import { formatDate, formatDuration } from '@/utils/date';
@@ -20,6 +20,7 @@ export default function HistoryScreen() {
   const { isDark } = useAppTheme();
   const { workouts: hevyWorkouts } = useHevyWorkouts();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
 
   useEffect(() => {
     loadHistory();
@@ -29,6 +30,7 @@ export default function HistoryScreen() {
     try {
       const history = await storage.get<Workout[]>(STORAGE_KEYS.WORKOUT_HISTORY, []);
       setWorkouts([...(history ?? [])].reverse()); // Most recent first
+      setCustomExercises((await storage.get<Exercise[]>(STORAGE_KEYS.CUSTOM_EXERCISES, [])) ?? []);
     } catch (error) {
       console.error('Failed to load history:', error);
     }
@@ -105,7 +107,7 @@ export default function HistoryScreen() {
 
                   <View style={styles.exercisesList}>
                     {workout.exercises?.map((exercise, index) => {
-                      const exerciseData = EXERCISES.find(e => e.id === exercise.exerciseId);
+                      const exerciseData = [...EXERCISES, ...customExercises].find(e => e.id === exercise.exerciseId);
                       if (!exerciseData) return null;
 
                       const completedSets = exercise.sets?.filter((s: any) => s.completed) || [];

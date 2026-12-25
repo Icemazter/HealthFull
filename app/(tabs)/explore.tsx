@@ -1,8 +1,8 @@
 import { homeColors, radius, space, TOUCH } from '@/components/home/theme';
 import { useAppTheme } from '@/hooks/use-theme';
 import { storage, STORAGE_KEYS } from '@/utils/storage';
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,9 +28,12 @@ export default function WorkoutHubScreen() {
   const [workoutHistory, setWorkoutHistory] = useState<any[]>([]);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  // On focus, not just on mount: a workout or routine saved on the next screen shows up on the way back
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, []),
+  );
 
   const loadData = async () => {
     try {

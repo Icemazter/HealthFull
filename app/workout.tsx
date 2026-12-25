@@ -13,7 +13,7 @@ import {
     WorkoutSet
 } from '@/utils/workoutCalculations';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
     Keyboard,
@@ -31,7 +31,8 @@ import {
 
 export default function WorkoutScreen() {
   const { isDark } = useAppTheme();
-  const { workouts: hevyWorkouts, apiKeySet, setApiKey, isLoading: hevyLoading, error: hevyError } = useHevyWorkouts();
+  const { routineId } = useLocalSearchParams<{ routineId?: string }>();
+  const { setApiKey, isLoading: hevyLoading, error: hevyError } = useHevyWorkouts();
   const [exercises, setExercises] = useState<ExerciseSession[]>([]);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,6 +82,19 @@ export default function WorkoutScreen() {
       
       const customExercisesData = await storage.get<Exercise[]>(STORAGE_KEYS.CUSTOM_EXERCISES, []);
       setCustomExercises(customExercisesData ?? []);
+
+      // Started from a routine: fill in its exercises, one empty set each
+      if (routineId) {
+        const routines = await storage.get<{ id: string; exercises: string[] }[]>(STORAGE_KEYS.WORKOUT_ROUTINES, []);
+        const routine = routines?.find((r) => r.id === routineId);
+        if (routine) {
+          setExercises((current) =>
+            current.length > 0
+              ? current
+              : routine.exercises.map((exerciseId) => ({ exerciseId, sets: [{ weight: 0, reps: 0, completed: false }], note: '' })),
+          );
+        }
+      }
     } catch (error) {
       console.error('Failed to load history:', error);
     }
@@ -264,9 +278,14 @@ export default function WorkoutScreen() {
             <Text style={[styles.title, isDark && styles.titleDark]}>Active Workout</Text>
             <Text style={[styles.elapsedText, isDark && styles.elapsedTextDark]}>⏱ {formatSeconds(elapsed)}</Text>
           </View>
-          <Pressable onPress={() => setShowHevyApiModal(true)} hitSlop={10}>
-            <Text style={[styles.finishButton, isDark && styles.finishButtonDark]}>⚙️</Text>
-          </Pressable>
+          <View style={styles.topActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Hevy settings" onPress={() => setShowHevyApiModal(true)} hitSlop={10}>
+              <Text style={styles.settingsButton}>⚙️</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Finish workout" onPress={finishWorkout} hitSlop={10}>
+              <Text style={[styles.finishButton, isDark && styles.finishButtonDark]}>Finish</Text>
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView style={styles.scrollView}>
@@ -293,7 +312,7 @@ export default function WorkoutScreen() {
           <Text style={styles.restHint}>Tips: hit Start after a set; you'll get a buzz when time is up.</Text>
         </View>
         {exercises.map((exercise, exerciseIndex) => {
-          const exerciseData = EXERCISES.find(e => e.id === exercise.exerciseId);
+          const exerciseData = allExercises.find(e => e.id === exercise.exerciseId);
           if (!exerciseData) return null;
 
           const prs = calculatePRs(exercise.exerciseId, workoutHistory);
@@ -400,6 +419,9 @@ export default function WorkoutScreen() {
                       </Text>
                     )}
                     <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`Set ${setIndex + 1} done`}
+                      accessibilityState={{ checked: set.completed }}
                       style={[styles.checkbox, set.completed && styles.checkboxCompleted]}
                       onPress={() => toggleSetComplete(exerciseIndex, setIndex)}>
                       {set.completed && <Text style={styles.checkmark}>✓</Text>}
@@ -601,6 +623,14 @@ const styles = StyleSheet.create({
   },
   elapsedTextDark: {
     color: '#9ca3af',
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  settingsButton: {
+    fontSize: 18,
   },
   finishButton: {
     fontSize: 16,
