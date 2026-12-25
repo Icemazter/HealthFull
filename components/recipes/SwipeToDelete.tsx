@@ -1,6 +1,6 @@
 import { homeColors, space } from '@/components/home/theme';
 import { feedback } from '@/utils/feedback';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { MaterialCommunityIcons } from '@/components/ui/icon-fonts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Platform, Pressable, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
