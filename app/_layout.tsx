@@ -53,7 +53,6 @@ export default function RootLayout() {
               headerBackTitle: 'Cancel',
             }}
           />
-          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

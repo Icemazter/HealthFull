@@ -17,23 +17,8 @@ export const formatDate = (timestamp: number): string => {
   }
 };
 
-export const formatTime = (timestamp: number): string => {
-  return new Date(timestamp).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-};
-
-export const formatDateTime = (timestamp: number): string => {
-  return `${formatDate(timestamp)} at ${formatTime(timestamp)}`;
-};
-
 export const isToday = (timestamp: number): boolean => {
   return new Date(timestamp).toDateString() === new Date().toDateString();
-};
-
-export const isSameDay = (timestamp1: number, timestamp2: number): boolean => {
-  return new Date(timestamp1).toDateString() === new Date(timestamp2).toDateString();
 };
 
 export const formatDuration = (ms: number): string => {
@@ -48,8 +33,4 @@ export const formatDuration = (ms: number): string => {
   } else {
     return `${seconds}s`;
   }
-};
-
-export const getTodayDateString = (): string => {
-  return new Date().toDateString();
 };
